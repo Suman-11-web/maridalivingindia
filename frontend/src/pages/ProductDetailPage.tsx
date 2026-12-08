@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Check, Heart, MapPin, MessageCircle, Minus, Plus, ShoppingBag, Truck } from 'lucide-react'
@@ -26,6 +26,12 @@ export function ProductDetailPage() {
   usePageSEO(product?.seo_title || product?.title, product?.seo_description || product?.short_description)
 
   const [selectedImageIdx, setSelectedImageIdx] = useState(0)
+
+  useEffect(() => {
+    setSelectedImageIdx(0)
+    setQuantity(1)
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
+  }, [slug])
   const [selectedVariantId, setSelectedVariantId] = useState<number | undefined>()
   const [selectedPackagingId, setSelectedPackagingId] = useState<number | undefined>()
   const [giftMessage, setGiftMessage] = useState('')
