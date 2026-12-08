@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Download, Save } from 'lucide-react'
+import { Download, KeyRound, Save } from 'lucide-react'
 import { apiRequest, getApiBase } from '../services/api'
 
 export function AdminPaymentSettingsPage() {
@@ -114,8 +114,9 @@ export function AdminWebsiteSettingsPage() {
   }
 
   return (
-    <form onSubmit={handleSave} className="max-w-4xl space-y-6">
-      <h1 className="font-serif-luxury text-3xl text-[#252E17]">Storefront Branding, Colours & Tax Settings</h1>
+    <div className="max-w-4xl space-y-8">
+      <form onSubmit={handleSave} className="space-y-6">
+        <h1 className="font-serif-luxury text-3xl text-[#252E17]">Storefront Branding, Colours & Tax Settings</h1>
       {saved && <div className="p-3 bg-[#FAF6ED] border border-[#39451F] text-xs text-[#39451F]">{saved}</div>}
       <div className="bg-white border border-[#EDE2D2] p-6 space-y-4 text-xs">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -146,6 +147,84 @@ export function AdminWebsiteSettingsPage() {
           <Save className="w-4 h-4" /> Save Website Settings
         </button>
       </div>
+      </form>
+      <AdminPasswordChangeCard />
+    </div>
+  )
+}
+
+function AdminPasswordChangeCard() {
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [feedback, setFeedback] = useState<{ text: string; type: 'ok' | 'err' } | null>(null)
+
+  const handlePasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setFeedback(null)
+    if (!currentPassword || !newPassword) {
+      setFeedback({ text: 'Please fill in both your current and new password.', type: 'err' })
+      return
+    }
+    if (newPassword.length < 10) {
+      setFeedback({ text: 'New password must be at least 10 characters long.', type: 'err' })
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setFeedback({ text: 'New password and confirmation do not match.', type: 'err' })
+      return
+    }
+    setSubmitting(true)
+    try {
+      const res = await apiRequest('/admin/auth/change-password/', {
+        method: 'POST',
+        body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+      })
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      setFeedback({ text: res.message || 'Password updated securely.', type: 'ok' })
+    } catch (err: any) {
+      setFeedback({ text: err.message || 'Could not update password.', type: 'err' })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <form onSubmit={handlePasswordChange} className="bg-white border border-[#EDE2D2] p-6 space-y-4 text-xs">
+      <div className="flex items-center gap-2 text-[#252E17]">
+        <KeyRound className="w-4 h-4 text-[#C6A46B]" />
+        <h2 className="font-serif-luxury text-2xl">Account Security — Change Admin Password</h2>
+      </div>
+      <p className="text-[#6B645A]">Use at least 10 characters with a mix of letters, numbers, and symbols. Your active session stays authenticated securely.</p>
+      {feedback && (
+        <div className={`p-3 border ${feedback.type === 'err' ? 'bg-red-50 border-red-200 text-red-700' : 'bg-[#FAF6ED] border-[#39451F] text-[#39451F]'}`}>
+          {feedback.text}
+        </div>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label className="block uppercase text-[#6B645A] mb-1">Current Password *</label>
+          <input type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="w-full border border-[#EDE2D2] px-3 py-2" />
+        </div>
+        <div>
+          <label className="block uppercase text-[#6B645A] mb-1">New Password (10+ chars) *</label>
+          <input type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-full border border-[#EDE2D2] px-3 py-2" />
+        </div>
+        <div>
+          <label className="block uppercase text-[#6B645A] mb-1">Confirm New Password *</label>
+          <input type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="w-full border border-[#EDE2D2] px-3 py-2" />
+        </div>
+      </div>
+      <button
+        type="submit"
+        disabled={submitting}
+        className="btn-olive px-6 py-2.5 text-xs uppercase tracking-widest inline-flex items-center gap-1.5 disabled:opacity-50"
+      >
+        <KeyRound className="w-4 h-4" /> {submitting ? 'Updating Password...' : 'Update Admin Password'}
+      </button>
     </form>
   )
 }

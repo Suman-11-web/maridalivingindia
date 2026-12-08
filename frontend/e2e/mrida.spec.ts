@@ -202,9 +202,11 @@ test.describe('Mrida Living India — Full E2E Browser & Responsive Audit', () =
     await page.check('input[name="terms_accepted"]')
     await page.click('button:has-text("Confirm & Place Order")')
 
-    // Redirects to Order Payment Page
+    // Redirects to Order Payment Page (retrying payment-specific heading assertion)
     await expect(page).toHaveURL(/\/order\/MLI-.*\/payment\?token=/)
-    const orderNumber = await page.locator('h1').innerText()
+    const orderHeading = page.getByRole('heading', { name: /^MLI-/ })
+    await expect(orderHeading).toBeVisible()
+    const orderNumber = (await orderHeading.innerText()).trim()
     expect(orderNumber).toMatch(/^MLI-/)
     await expect(page.getByText('Submit Payment Reference (UTR)')).toBeVisible()
 

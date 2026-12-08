@@ -17,7 +17,11 @@ def release_expired_reservations() -> int:
     expired_qs = (
         StockReservation.objects.select_for_update()
         .select_related("order", "product", "variant", "hamper_component")
-        .filter(status="ACTIVE", expires_at__lte=now, order__payment_status="PAYMENT_PENDING")
+        .filter(
+            status="ACTIVE",
+            expires_at__lte=now,
+            order__payment_status__in=["PAYMENT_PENDING", "PAYMENT_REJECTED"],
+        )
     )
     released = 0
     for res in expired_qs:
@@ -99,20 +103,71 @@ def reserve_stock_for_order(order, product=None, variant=None, hamper_component=
 
 
 @transaction.atomic
-def commit_order_reservations(order, actor=None):
-    for res in order.stock_reservations.select_for_update().filter(status="ACTIVE"):
+def reconcile_and_commit_order_reservations(order, actor=None):
+    """
+    Commits ACTIVE reservations and safely reconciles any EXPIRED/RELEASED reservations
+    (e.g., late payment approval) by re-deducting stock under select_for_update.
+    Raises ValueError if stock has already been sold out.
+    """
+    reservations = list(
+        order.stock_reservations.select_for_update()
+        .select_related("product", "variant", "hamper_component")
+        .all()
+    )
+    for res in reservations:
+        if res.status == "COMMITTED":
+            continue
+        if res.status in ("EXPIRED", "RELEASED"):
+            if res.variant_id:
+                locked = res.variant.__class__.objects.select_for_update().get(pk=res.variant_id)
+                if locked.stock_quantity < res.quantity:
+                    raise ValueError(
+                        f"Cannot confirm late payment: insufficient stock for {locked.product.title} ({locked.name})."
+                    )
+                locked.stock_quantity = F("stock_quantity") - res.quantity
+                locked.save(update_fields=["stock_quantity"])
+            elif res.product_id:
+                locked = res.product.__class__.objects.select_for_update().get(pk=res.product_id)
+                if locked.stock_quantity < res.quantity:
+                    raise ValueError(
+                        f"Cannot confirm late payment: insufficient stock for {locked.title}."
+                    )
+                locked.stock_quantity = F("stock_quantity") - res.quantity
+                locked.save(update_fields=["stock_quantity"])
+            elif res.hamper_component_id:
+                locked = res.hamper_component.__class__.objects.select_for_update().get(pk=res.hamper_component_id)
+                if locked.stock_quantity < res.quantity:
+                    raise ValueError(
+                        f"Cannot confirm late payment: insufficient stock for hamper item {locked.name}."
+                    )
+                locked.stock_quantity = F("stock_quantity") - res.quantity
+                locked.save(update_fields=["stock_quantity"])
+            InventoryMovement.objects.create(
+                product=res.product,
+                variant=res.variant,
+                hamper_component=res.hamper_component,
+                movement_type="DEDUCT",
+                quantity_delta=-res.quantity,
+                reference=order.order_number,
+                note="Stock re-allocated and committed on late payment confirmation",
+                actor=actor,
+            )
+        else:
+            InventoryMovement.objects.create(
+                product=res.product,
+                variant=res.variant,
+                hamper_component=res.hamper_component,
+                movement_type="DEDUCT",
+                quantity_delta=0,
+                reference=order.order_number,
+                note="Reservation committed upon payment/confirmation",
+                actor=actor,
+            )
         res.status = "COMMITTED"
         res.save(update_fields=["status", "updated_at"])
-        InventoryMovement.objects.create(
-            product=res.product,
-            variant=res.variant,
-            hamper_component=res.hamper_component,
-            movement_type="DEDUCT",
-            quantity_delta=0,
-            reference=order.order_number,
-            note="Reservation committed upon payment/confirmation",
-            actor=actor,
-        )
+
+
+commit_order_reservations = reconcile_and_commit_order_reservations
 
 
 @transaction.atomic

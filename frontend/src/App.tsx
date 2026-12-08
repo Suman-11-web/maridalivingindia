@@ -192,14 +192,24 @@ export function App() {
                 path="enquiries/corporate"
                 element={
                   <AdminSimpleResourcePage
+                    key="corporate-enquiries"
                     title="Corporate Enquiries"
                     endpoint="/admin/enquiries/corporate/"
                     allowEdit
-                    columns={[{ key: 'company_name', label: 'Company' }, { key: 'customer_name', label: 'Contact' }, { key: 'required_quantity', label: 'Qty' }, { key: 'estimated_budget', label: 'Budget' }, { key: 'status', label: 'Status' }]}
+                    columns={[
+                      { key: 'company_name', label: 'Company' },
+                      { key: 'customer_name', label: 'Contact' },
+                      { key: 'email', label: 'Email' },
+                      { key: 'phone', label: 'Phone' },
+                      { key: 'required_quantity', label: 'Qty' },
+                      { key: 'estimated_budget', label: 'Budget' },
+                      { key: 'status', label: 'Status' },
+                    ]}
                     fields={[
                       { key: 'status', label: 'Enquiry Status', type: 'select', options: [{ value: 'NEW', label: 'New' }, { value: 'CONTACTED', label: 'Contacted' }, { value: 'QUOTATION_SENT', label: 'Quotation Sent' }, { value: 'CONFIRMED', label: 'Confirmed' }, { value: 'CLOSED', label: 'Closed' }] },
                       { key: 'quotation_amount', label: 'Quotation Amount (₹)', type: 'number' },
-                      { key: 'admin_notes', label: 'Internal Notes', type: 'textarea' },
+                      { key: 'message', label: 'Customer Brief', type: 'textarea' },
+                      { key: 'admin_notes', label: 'Internal Notes & Response Log', type: 'textarea' },
                     ]}
                   />
                 }
@@ -208,14 +218,48 @@ export function App() {
                 path="enquiries/wedding"
                 element={
                   <AdminSimpleResourcePage
+                    key="wedding-enquiries"
                     title="Wedding Enquiries"
                     endpoint="/admin/enquiries/wedding/"
                     allowEdit
-                    columns={[{ key: 'customer_name', label: 'Name' }, { key: 'event_type', label: 'Event' }, { key: 'event_city', label: 'City' }, { key: 'required_quantity', label: 'Qty' }, { key: 'status', label: 'Status' }]}
+                    columns={[
+                      { key: 'customer_name', label: 'Name' },
+                      { key: 'email', label: 'Email' },
+                      { key: 'phone', label: 'Phone' },
+                      { key: 'event_type', label: 'Event' },
+                      { key: 'event_city', label: 'City' },
+                      { key: 'required_quantity', label: 'Qty' },
+                      { key: 'status', label: 'Status' },
+                    ]}
                     fields={[
                       { key: 'status', label: 'Enquiry Status', type: 'select', options: [{ value: 'NEW', label: 'New' }, { value: 'CONTACTED', label: 'Contacted' }, { value: 'QUOTATION_SENT', label: 'Quotation Sent' }, { value: 'CONFIRMED', label: 'Confirmed' }, { value: 'CLOSED', label: 'Closed' }] },
                       { key: 'quotation_amount', label: 'Quotation Amount (₹)', type: 'number' },
-                      { key: 'admin_notes', label: 'Internal Notes', type: 'textarea' },
+                      { key: 'message', label: 'Customer Brief', type: 'textarea' },
+                      { key: 'admin_notes', label: 'Internal Notes & Response Log', type: 'textarea' },
+                    ]}
+                  />
+                }
+              />
+              <Route
+                path="enquiries/contact"
+                element={
+                  <AdminSimpleResourcePage
+                    key="contact-inbox"
+                    title="Contact Inbox"
+                    endpoint="/admin/enquiries/contact/"
+                    allowEdit
+                    columns={[
+                      { key: 'full_name', label: 'Name' },
+                      { key: 'email', label: 'Email' },
+                      { key: 'phone', label: 'Phone' },
+                      { key: 'subject', label: 'Subject' },
+                      { key: 'message', label: 'Message' },
+                      { key: 'status', label: 'Status' },
+                    ]}
+                    fields={[
+                      { key: 'status', label: 'Status', type: 'select', options: [{ value: 'NEW', label: 'New' }, { value: 'REPLIED', label: 'Replied' }, { value: 'CLOSED', label: 'Closed' }] },
+                      { key: 'message', label: 'Customer Message', type: 'textarea' },
+                      { key: 'admin_notes', label: 'Internal Notes / Reply Log', type: 'textarea' },
                     ]}
                   />
                 }
@@ -225,7 +269,23 @@ export function App() {
               <Route path="cms/settings" element={<AdminWebsiteSettingsPage />} />
               <Route
                 path="cms/pages"
-                element={<AdminSimpleResourcePage title="Legal & Content Pages" endpoint="/admin/pages/" columns={[{ key: 'slug', label: 'Slug' }, { key: 'title', label: 'Title' }, { key: 'is_draft_notice', label: 'Draft Notice' }, { key: 'is_published', label: 'Published' }]} />}
+                element={
+                  <AdminSimpleResourcePage
+                    key="cms-pages"
+                    title="Legal & Content Pages"
+                    endpoint="/admin/pages/"
+                    allowEdit
+                    columns={[{ key: 'slug', label: 'Slug' }, { key: 'title', label: 'Title' }, { key: 'subtitle', label: 'Subtitle' }, { key: 'is_draft_notice', label: 'Draft Notice' }, { key: 'is_published', label: 'Published' }]}
+                    fields={[
+                      { key: 'title', label: 'Page Title', required: true },
+                      { key: 'subtitle', label: 'Subtitle' },
+                      { key: 'seo_title', label: 'SEO Title' },
+                      { key: 'seo_description', label: 'SEO Description', type: 'textarea' },
+                      { key: 'is_draft_notice', label: 'Show Editable Draft Notice Banner', type: 'checkbox' },
+                      { key: 'is_published', label: 'Published on Storefront', type: 'checkbox' },
+                    ]}
+                  />
+                }
               />
               <Route path="settings/payment" element={<AdminPaymentSettingsPage />} />
               <Route

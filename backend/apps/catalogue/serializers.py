@@ -94,18 +94,20 @@ class ProductListSerializer(serializers.ModelSerializer):
             "created_at",
         ]
 
-    def get_primary_image(self, obj):
-        img = obj.images.filter(is_featured=True).first() or obj.images.first()
-        if not img:
+    def get_primary_image(self, obj) -> str:
+        images = list(obj.images.all())
+        if not images:
             return ""
+        img = next((i for i in images if i.is_featured), images[0])
         if img.image:
             request = self.context.get("request")
             return request.build_absolute_uri(img.image.url) if request else img.image.url
         return img.static_url
 
-    def get_in_stock(self, obj):
-        if obj.variants.filter(is_active=True).exists():
-            return obj.variants.filter(is_active=True, stock_quantity__gt=0).exists()
+    def get_in_stock(self, obj) -> bool:
+        active_variants = [v for v in obj.variants.all() if v.is_active]
+        if active_variants:
+            return any(v.stock_quantity > 0 for v in active_variants)
         return obj.stock_quantity > 0
 
 

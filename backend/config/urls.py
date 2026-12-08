@@ -73,6 +73,7 @@ from apps.payments.views import (
 from apps.shipping.views import (
     AdminManualShipmentView,
     AdminPincodeRuleViewSet,
+    AdminShipmentLabelDownloadView,
     AdminShipmentListView,
     AdminShippingSettingsView,
     AdminShippingZoneViewSet,
@@ -163,6 +164,7 @@ api_v1_patterns = [
     path("admin/reports/export/", AdminReportExportView.as_view(), name="admin-report-export"),
     path("admin/activity-logs/", AdminActivityLogListView.as_view(), name="admin-activity-logs"),
     path("admin/shipping/shipments/", AdminShipmentListView.as_view(), name="admin-shipments-list"),
+    path("admin/shipping/shipments/<int:shipment_id>/label-file/", AdminShipmentLabelDownloadView.as_view(), name="admin-shipment-label-file"),
     path("admin/shipping/manual/<int:order_id>/", AdminManualShipmentView.as_view(), name="admin-manual-shipment"),
     path("admin/shipping/shiprocket/test-connection/", AdminShiprocketTestConnectionView.as_view(), name="admin-shiprocket-test"),
     path("admin/shipping/shiprocket/<int:order_id>/<str:action_name>/", AdminShiprocketActionView.as_view(), name="admin-shiprocket-action"),

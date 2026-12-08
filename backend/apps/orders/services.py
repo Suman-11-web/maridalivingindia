@@ -17,6 +17,7 @@ from apps.inventory.services import (
     release_order_reservations,
     reserve_stock_for_order,
 )
+from apps.invoices.services import get_or_create_invoice
 from apps.orders.models import Order, OrderItem, OrderStatusHistory
 from apps.payments.models import Payment, PaymentAudit, PaymentSettings
 from apps.shipping.models import Shipment
@@ -412,6 +413,7 @@ def create_guest_order(payload: dict) -> Order:
         notes=f"Order placed via {payment_method}",
     )
     Shipment.objects.create(order=order)
+    get_or_create_invoice(order)
     OrderStatusHistory.objects.create(
         order=order,
         previous_status="",
@@ -424,6 +426,7 @@ def create_guest_order(payload: dict) -> Order:
 
 @transaction.atomic
 def cancel_order(order: Order, actor=None, note: str = "Order cancelled") -> Order:
+    order = Order.objects.select_for_update().get(pk=order.pk)
     if order.fulfilment_status in ("DELIVERED", "CANCELLED", "RETURNED"):
         raise ValueError(f"Cannot cancel order in {order.fulfilment_status} state.")
     prev = order.fulfilment_status

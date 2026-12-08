@@ -2,6 +2,7 @@ import csv
 from decimal import Decimal, InvalidOperation
 from io import StringIO
 from django.db.models import F, Q
+from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.utils.text import slugify
 from rest_framework import generics, status, viewsets
@@ -65,27 +66,37 @@ class PublicProductListView(generics.ListAPIView):
         if params.get("in_stock") == "true":
             qs = qs.filter(Q(stock_quantity__gt=0) | Q(variants__stock_quantity__gt=0)).distinct()
 
+        ids_param = (params.get("ids") or "").strip()
+        if ids_param:
+            parsed_ids = [int(x) for x in ids_param.split(",") if x.strip().isdigit()]
+            if parsed_ids:
+                qs = qs.filter(id__in=parsed_ids)
+            else:
+                return qs.none()
+
+        qs = qs.annotate(effective_price_sort=Coalesce("discount_price", "regular_price"))
+
         min_price = params.get("min_price")
         max_price = params.get("max_price")
         try:
             if min_price:
                 mp = Decimal(min_price)
-                qs = qs.filter(Q(discount_price__gte=mp) | Q(discount_price__isnull=True, regular_price__gte=mp))
+                qs = qs.filter(effective_price_sort__gte=mp)
             if max_price:
                 xp = Decimal(max_price)
-                qs = qs.filter(Q(discount_price__lte=xp) | Q(discount_price__isnull=True, regular_price__lte=xp))
+                qs = qs.filter(effective_price_sort__lte=xp)
         except InvalidOperation:
             pass
 
         sort = (params.get("sort") or "popular").strip()
         if sort == "newest":
-            qs = qs.order_by("-created_at")
+            qs = qs.order_by("-created_at", "-id")
         elif sort == "price_asc":
-            qs = qs.order_by("discount_price", "regular_price")
+            qs = qs.order_by("effective_price_sort", "id")
         elif sort == "price_desc":
-            qs = qs.order_by("-discount_price", "-regular_price")
+            qs = qs.order_by("-effective_price_sort", "-id")
         else:
-            qs = qs.order_by("-is_featured", "-popularity_score", "-created_at")
+            qs = qs.order_by("-is_featured", "-popularity_score", "-created_at", "-id")
         return qs.distinct()
 
 

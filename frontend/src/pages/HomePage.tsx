@@ -48,11 +48,17 @@ export function HomePage() {
   const [quickProduct, setQuickProduct] = useState<Product | null>(null)
   const [openFaq, setOpenFaq] = useState<number | null>(0)
   const [finderOccasion, setFinderOccasion] = useState('')
-  const [finderRecipient, setFinderRecipient] = useState('Anyone')
   const [finderBudget, setFinderBudget] = useState('5000')
 
   const addItem = useCartStore((s) => s.addItem)
   const pushToast = useToastStore((s) => s.push)
+
+  const { data: heroBanners = [] } = useQuery<any[]>({
+    queryKey: ['banners', 'HERO'],
+    queryFn: () => apiRequest('/banners/?placement=HERO'),
+    staleTime: 5 * 60 * 1000,
+  })
+  const heroBanner = heroBanners[0]
 
   const { data: featuredRes, isLoading: featuredLoading } = useQuery<{ results: Product[] }>({
     queryKey: ['products', 'featured'],
@@ -138,17 +144,17 @@ export function HomePage() {
               className="mt-8 flex flex-wrap items-center gap-3.5"
             >
               <Link
-                to="/shop"
+                to={heroBanner?.cta_primary_url || '/shop'}
                 className="group rounded-full bg-[#39451F] hover:bg-[#252E17] text-[#FAF6ED] px-7 py-3.5 text-xs sm:text-sm font-medium inline-flex items-center gap-2 shadow-[0_12px_28px_-12px_rgba(37,46,23,0.55)] hover:shadow-[0_16px_32px_-10px_rgba(37,46,23,0.65)] hover:-translate-y-0.5 transition-all duration-300"
               >
-                Shop Hampers
+                {heroBanner?.cta_primary_label || 'Shop Collections'}
                 <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
               </Link>
               <Link
-                to="/build-your-hamper"
+                to={heroBanner?.cta_secondary_url || '/build-your-hamper'}
                 className="group rounded-full bg-white/85 hover:bg-white backdrop-blur-md border border-[#39451F]/45 hover:border-[#C6A46B] text-[#252E17] px-7 py-3.5 text-xs sm:text-sm font-medium inline-flex items-center gap-2 hover:-translate-y-0.5 transition-all duration-300 shadow-2xs"
               >
-                Build Your Own Hamper
+                {heroBanner?.cta_secondary_label || 'Build Your Own Hamper'}
                 <ArrowRight className="w-4 h-4 text-[#C6A46B] transition-transform duration-300 group-hover:translate-x-1" />
               </Link>
             </motion.div>
@@ -457,7 +463,7 @@ export function HomePage() {
             </div>
           </div>
 
-          <div className="bg-white/95 backdrop-blur-md rounded-2xl border border-[#E2D6C1] p-5 grid grid-cols-1 sm:grid-cols-4 gap-4 mb-7 shadow-[0_12px_30px_-20px_rgba(37,46,23,0.22)]">
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl border border-[#E2D6C1] p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 mb-7 shadow-[0_12px_30px_-20px_rgba(37,46,23,0.22)]">
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-[#6B645A] mb-1">Occasion</label>
               <select
@@ -472,19 +478,6 @@ export function HomePage() {
                 <option value="festive">Diwali &amp; Festive</option>
                 <option value="housewarming">Housewarming</option>
                 <option value="baby-shower">Baby Shower &amp; Return Gifts</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] uppercase tracking-wider text-[#6B645A] mb-1">Recipient</label>
-              <select
-                value={finderRecipient}
-                onChange={(e) => setFinderRecipient(e.target.value)}
-                className="w-full rounded-xl border border-[#E8DFCE] bg-[#FAF6ED] px-3 py-2.5 text-xs focus:outline-none focus:border-[#39451F]"
-              >
-                <option value="Anyone">Anyone Special</option>
-                <option value="Couple">Bride, Groom &amp; Family</option>
-                <option value="Bridesmaid">Bridesmaids &amp; Friends</option>
-                <option value="Executive">Clients &amp; Employees</option>
               </select>
             </div>
             <div>

@@ -463,22 +463,20 @@ class MridaEndToEndAPITestCase(TestCase):
     def test_manual_delhivery_and_shiprocket_shipments_private_pickup_and_upi_guard(self):
         # 1. Private pickup settings are admin-only and never exposed in public website-settings
         self.assertEqual(self.client.get("/api/v1/admin/settings/shipping/").status_code, 403)
-        pub_settings = self.client.get("/api/v1/website-settings/")
-        self.assertEqual(pub_settings.status_code, 200)
-        self.assertNotIn("Sobha Dream Gardens", str(pub_settings.data))
-        self.assertNotIn("Pooja Murgod", str(pub_settings.data))
-
-        # Admin can read and update private pickup & mode settings
         adm_set = self.admin_client.patch("/api/v1/admin/settings/shipping/", {
-            "pickup_contact_name": "Pooja Murgod",
-            "pickup_phone": "6360746618",
-            "pickup_address": "8118, 8B Wing, 11th Floor, Sobha Dream Gardens, Bellahalli",
+            "pickup_contact_name": "Test Studio Manager",
+            "pickup_contact_phone": "9000000001",
+            "pickup_address": "101 Sample Studio Lane, Test Layout",
             "pickup_city": "Bangalore",
             "pickup_state": "Karnataka",
             "pickup_pincode": "560064",
-            "default_shipping_mode": "MANUAL_DIRECT_COURIER",
+            "shipping_mode": "MANUAL_DIRECT_COURIER",
             "preferred_courier": "Delhivery",
         }, format="json")
+        pub_settings = self.client.get("/api/v1/website-settings/")
+        self.assertEqual(pub_settings.status_code, 200)
+        self.assertNotIn("Sample Studio Lane", str(pub_settings.data))
+        self.assertNotIn("Test Studio Manager", str(pub_settings.data))
         self.assertEqual(adm_set.status_code, 200)
         self.assertEqual(adm_set.data["preferred_courier"], "Delhivery")
 
@@ -650,3 +648,172 @@ class MridaEndToEndAPITestCase(TestCase):
         # Restore original password for test isolation
         self.admin.set_password("StrongTestPassword!2026")
         self.admin.save(update_fields=["password"])
+
+        # 5. Oversized image (>5 MB) is rejected with 400
+        oversized = SimpleUploadedFile("huge.png", b"0" * (5 * 1024 * 1024 + 64), content_type="image/png")
+        big_res = self.admin_client.post(f"/api/v1/admin/products/{product.id}/images/", {"image": oversized})
+        self.assertEqual(big_res.status_code, 400)
+
+        # 6. Private shipping label is stored in PRIVATE_MEDIA_ROOT, blocked publicly, allowed for admin
+        order = Order.objects.first()
+        if not order:
+            chk = self.client.post("/api/v1/checkout/", {
+                "idempotency_key": "idem-label-sec-01",
+                "customer_name": "Label Guest",
+                "customer_email": "label@example.com",
+                "customer_phone": "9845000011",
+                "shipping_house_number": "1",
+                "shipping_street": "Main Road",
+                "shipping_city": "Bengaluru",
+                "shipping_state": "Karnataka",
+                "shipping_pincode": "560038",
+                "payment_method": "UPI_QR",
+                "terms_accepted": True,
+                "items": [{"item_type": "PRODUCT", "product_id": product.id, "quantity": 1}],
+            }, format="json")
+            order = Order.objects.get(order_number=chk.data["order_number"])
+            pay = Payment.objects.get(order=order)
+            self.admin_client.post(f"/api/v1/admin/payments/{pay.id}/approve/", {
+                "received_amount": str(order.total_amount), "verified_utr": "UTRLABEL998877",
+            }, format="json")
+        lbl_pdf = SimpleUploadedFile("label.pdf", b"%PDF-1.4\n%test", content_type="application/pdf")
+        ship_lbl = self.admin_client.post(f"/api/v1/admin/shipping/manual/{order.id}/", {
+            "provider": "MANUAL_DIRECT_COURIER",
+            "courier_name": "Delhivery",
+            "tracking_number": "DLVLABEL0001",
+            "shipment_status": "SHIPPED",
+            "label_file": lbl_pdf,
+        })
+        self.assertEqual(ship_lbl.status_code, 200)
+        lbl_url = ship_lbl.data["label_file_url"]
+        self.assertIn("/api/v1/admin/shipping/shipments/", lbl_url)
+        rel_lbl = lbl_url[lbl_url.index("/api/v1/"):]
+        self.assertEqual(self.client.get(rel_lbl).status_code, 403)
+        self.assertEqual(self.admin_client.get(rel_lbl).status_code, 200)
+
+        # 7. Login brute-force lockout triggers 429 after 6 failed attempts
+        for _ in range(6):
+            r = self.client.post("/api/v1/admin/auth/login/", {
+                "email": "lockout_probe@mridatest.local", "password": "wrongpass",
+            }, format="json")
+            self.assertEqual(r.status_code, 401)
+        locked = self.client.post("/api/v1/admin/auth/login/", {
+            "email": "lockout_probe@mridatest.local", "password": "wrongpass",
+        }, format="json")
+        self.assertEqual(locked.status_code, 429)
+
+    def test_effective_price_sort_bounded_queries_manual_shipment_400_and_refund_state_machine(self):
+        from datetime import timedelta
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from django.utils import timezone
+        from apps.inventory.models import StockReservation
+        from apps.inventory.services import release_expired_reservations
+        from apps.orders.services import cancel_order
+        from apps.payments.services import approve_upi_payment, record_manual_refund
+
+        # 1. Mixed regular/discounted effective-price ascending sort
+        cat = Category.objects.first()
+        p_reg = Product.objects.create(
+            title="Regular High Price Box", slug="regular-high-price-box", sku="MLI-SORT-HI",
+            category=cat, description="Regular only", regular_price=Decimal("4000.00"),
+            discount_price=None, stock_quantity=5, is_active=True,
+        )
+        p_disc = Product.objects.create(
+            title="Discounted Low Price Box", slug="discounted-low-price-box", sku="MLI-SORT-LO",
+            category=cat, description="Discounted", regular_price=Decimal("1500.00"),
+            discount_price=Decimal("990.00"), stock_quantity=5, is_active=True,
+        )
+        res_asc = self.client.get(f"/api/v1/products/?ids={p_reg.id},{p_disc.id}&sort=price_asc")
+        self.assertEqual(res_asc.status_code, 200)
+        ids_asc = [r["id"] for r in res_asc.data["results"]]
+        self.assertEqual(ids_asc, [p_disc.id, p_reg.id])
+
+        # 2. Bounded query count for catalogue list (no per-product N+1 queries)
+        with CaptureQueriesContext(connection) as ctx:
+            cat_res = self.client.get("/api/v1/products/")
+        self.assertEqual(cat_res.status_code, 200)
+        self.assertLessEqual(len(ctx), 10, f"Too many queries for catalogue list: {len(ctx)}")
+
+        # 3. Malformed manual shipment charge/weight/date returns 400 (never 500)
+        chk = self.client.post("/api/v1/checkout/", {
+            "idempotency_key": "idem-state-machine-01",
+            "customer_name": "State Machine Guest",
+            "customer_email": "sm@example.com",
+            "customer_phone": "9845099001",
+            "shipping_house_number": "5",
+            "shipping_street": "Lavelle Road",
+            "shipping_city": "Bengaluru",
+            "shipping_state": "Karnataka",
+            "shipping_pincode": "560038",
+            "payment_method": "UPI_QR",
+            "terms_accepted": True,
+            "items": [{"item_type": "PRODUCT", "product_id": p_disc.id, "quantity": 1}],
+        }, format="json")
+        self.assertEqual(chk.status_code, 201)
+        order = Order.objects.get(order_number=chk.data["order_number"])
+        payment = Payment.objects.get(order=order)
+        # Invoice snapshot created idempotently at checkout
+        self.assertTrue(hasattr(order, "invoice"))
+
+        # Simulate expired reservation, then late payment approval reconciles stock cleanly
+        StockReservation.objects.filter(order=order).update(expires_at=timezone.now() - timedelta(minutes=5))
+        released = release_expired_reservations()
+        self.assertGreaterEqual(released, 1)
+        p_disc.refresh_from_db()
+        self.assertEqual(p_disc.stock_quantity, 5)
+        approve_upi_payment(payment, self.admin, order.total_amount, "UTRLATEPAY001")
+        p_disc.refresh_from_db()
+        self.assertEqual(p_disc.stock_quantity, 4)
+
+        # Malformed manual shipment fields return field-level 400
+        bad_ship = self.admin_client.post(f"/api/v1/admin/shipping/manual/{order.id}/", {
+            "provider": "MANUAL_DIRECT_COURIER",
+            "shipping_charge_actual": "not-a-number",
+            "weight_grams": "-50",
+            "shipment_date": "12-31-2026",
+        }, format="json")
+        self.assertEqual(bad_ship.status_code, 400)
+        self.assertIn("errors", bad_ship.data)
+
+        # 4. Partial refund -> PARTIALLY_REFUNDED, allows second refund up to remaining balance, blocks over-refund
+        half = Decimal("500.00")
+        record_manual_refund(order, self.admin, half, "REF-PART-1", "Partial damage credit")
+        payment.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(payment.status, "PARTIALLY_REFUNDED")
+        self.assertEqual(order.payment_status, "PARTIALLY_REFUNDED")
+
+        # Over-refund beyond remaining balance blocked
+        with self.assertRaises(ValueError):
+            record_manual_refund(order, self.admin, order.total_amount, "REF-OVER", "Too much")
+
+        # Remaining balance refund completes to REFUNDED
+        remaining = order.total_amount - half
+        record_manual_refund(order, self.admin, remaining, "REF-PART-2", "Balance refunded")
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, "REFUNDED")
+
+        # Cancelled order cannot be approved later
+        chk2 = self.client.post("/api/v1/checkout/", {
+            "idempotency_key": "idem-state-machine-02",
+            "customer_name": "Cancel Guard Guest",
+            "customer_email": "cg@example.com",
+            "customer_phone": "9845099002",
+            "shipping_house_number": "6",
+            "shipping_street": "Church Street",
+            "shipping_city": "Bengaluru",
+            "shipping_state": "Karnataka",
+            "shipping_pincode": "560038",
+            "payment_method": "UPI_QR",
+            "terms_accepted": True,
+            "items": [{"item_type": "PRODUCT", "product_id": p_disc.id, "quantity": 1}],
+        }, format="json")
+        order2 = Order.objects.get(order_number=chk2.data["order_number"])
+        pay2 = Payment.objects.get(order=order2)
+        cancel_order(order2, actor=self.admin)
+        with self.assertRaises(ValueError):
+            approve_upi_payment(pay2, self.admin, order2.total_amount, "UTRCANCELLED01")
+
+        # 5. Legacy shipping label migration dry-run works cleanly
+        call_command("migrate_legacy_shipping_labels")

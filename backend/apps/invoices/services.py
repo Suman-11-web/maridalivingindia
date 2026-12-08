@@ -9,23 +9,31 @@ from apps.cms.models import WebsiteSettings
 from apps.invoices.models import Invoice
 
 
+from django.db import OperationalError
+
 def get_or_create_invoice(order) -> Invoice:
-    if hasattr(order, "invoice"):
-        return order.invoice
-    ws = WebsiteSettings.get_solo()
-    year = timezone.now().year
+    existing = Invoice.objects.filter(order=order).first()
+    if existing is not None:
+        return existing
+    ws = WebsiteSettings.objects.filter(pk=1).first() or WebsiteSettings(pk=1)
+    year = (order.created_at or timezone.now()).year
     inv_num = f"MLI-{year}-{order.pk:05d}"
-    return Invoice.objects.create(
-        order=order,
-        invoice_number=inv_num,
-        business_name_snapshot=ws.legal_business_name or ws.brand_name,
-        business_address_snapshot=ws.studio_address,
-        business_email_snapshot=ws.contact_email,
-        business_phone_snapshot=ws.contact_phone,
-        tax_identifier_snapshot=ws.gst_number,
-        tax_rate_percent_snapshot=ws.tax_rate_percent if ws.tax_enabled else 0,
-        notes=ws.invoice_footer_note,
-    )
+    defaults = {
+        "invoice_number": inv_num,
+        "business_name_snapshot": ws.legal_business_name or ws.brand_name,
+        "business_address_snapshot": ws.studio_address,
+        "business_email_snapshot": ws.contact_email,
+        "business_phone_snapshot": ws.contact_phone,
+        "tax_identifier_snapshot": ws.gst_number,
+        "tax_rate_percent_snapshot": ws.tax_rate_percent if ws.tax_enabled else 0,
+        "notes": ws.invoice_footer_note,
+    }
+    try:
+        invoice, _ = Invoice.objects.get_or_create(order=order, defaults=defaults)
+        return invoice
+    except OperationalError:
+        # Read-only database fallback: render deterministic snapshot without writing
+        return Invoice(order=order, issued_at=order.created_at or timezone.now(), **defaults)
 
 
 def render_invoice_pdf(order) -> bytes:

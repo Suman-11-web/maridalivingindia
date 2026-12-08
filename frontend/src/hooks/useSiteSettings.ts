@@ -56,7 +56,13 @@ export function usePageSEO(
   options?: { noIndex?: boolean; ogImage?: string; jsonLd?: Record<string, any> | null }
 ) {
   useEffect(() => {
-    const fullTitle = title ? `${title} | Mrida Living India` : 'Mrida Living India | Your Vision, Beautifully Curated.'
+    const cleanTitle = (title || '').trim()
+    const hasBrandSuffix = /mrida living india/i.test(cleanTitle)
+    const fullTitle = cleanTitle
+      ? hasBrandSuffix
+        ? cleanTitle
+        : `${cleanTitle} | Mrida Living India`
+      : 'Mrida Living India | Your Vision, Beautifully Curated.'
     document.title = fullTitle
 
     if (description) {

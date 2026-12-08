@@ -6,6 +6,7 @@ import { apiRequest, formatINR, getApiBase } from '../services/api'
 export function AdminOrdersPage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<any>(null)
   const [courier, setCourier] = useState('')
   const [trackingNo, setTrackingNo] = useState('')
@@ -14,10 +15,12 @@ export function AdminOrdersPage() {
   const qs = new URLSearchParams()
   if (search) qs.set('search', search)
   if (statusFilter) qs.set('fulfilment_status', statusFilter)
+  qs.set('page', String(page))
 
-  const { data, refetch } = useQuery({
+  const { data, refetch, isLoading, isError, error } = useQuery({
     queryKey: ['admin-orders', qs.toString()],
     queryFn: () => apiRequest(`/admin/orders/?${qs.toString()}`),
+    retry: false,
   })
 
   const orders = data?.results || []
@@ -125,9 +128,20 @@ export function AdminOrdersPage() {
                 </td>
               </tr>
             ))}
+            {isLoading && <tr><td colSpan={7} className="p-8 text-center text-[#6B645A]">Loading orders...</td></tr>}
+            {isError && <tr><td colSpan={7} className="p-8 text-center text-red-700">Could not load orders: {(error as any)?.message || 'Access denied or server error.'}</td></tr>}
+            {!isLoading && !isError && !orders.length && <tr><td colSpan={7} className="p-8 text-center text-[#929D79]">No orders match your filter.</td></tr>}
           </tbody>
         </table>
       </div>
+
+      {data && (data.next || data.previous) && (
+        <div className="flex items-center justify-end gap-2 text-xs">
+          <button disabled={!data.previous} onClick={() => setPage((p) => Math.max(1, p - 1))} className="px-3 py-1.5 border border-[#EDE2D2] bg-white disabled:opacity-40">Previous</button>
+          <span className="px-2 text-[#6B645A]">Page {page}</span>
+          <button disabled={!data.next} onClick={() => setPage((p) => p + 1)} className="px-3 py-1.5 border border-[#EDE2D2] bg-white disabled:opacity-40">Next</button>
+        </div>
+      )}
 
       {selected && (
         <div className="bg-white border-2 border-[#39451F] p-6 space-y-4">
@@ -261,11 +275,17 @@ export function AdminOrdersPage() {
 
 export function AdminPaymentsPage() {
   const [statusFilter, setStatusFilter] = useState('')
+  const [page, setPage] = useState(1)
   const [msg, setMsg] = useState('')
 
-  const { data, refetch } = useQuery({
-    queryKey: ['admin-payments', statusFilter],
-    queryFn: () => apiRequest(`/admin/payments/${statusFilter ? `?status=${statusFilter}` : ''}`),
+  const pqs = new URLSearchParams()
+  if (statusFilter) pqs.set('status', statusFilter)
+  pqs.set('page', String(page))
+
+  const { data, refetch, isLoading, isError, error } = useQuery({
+    queryKey: ['admin-payments', pqs.toString()],
+    queryFn: () => apiRequest(`/admin/payments/?${pqs.toString()}`),
+    retry: false,
   })
   const payments = data?.results || []
 
@@ -374,8 +394,17 @@ export function AdminPaymentsPage() {
             </div>
           </div>
         ))}
-        {!payments.length && <div className="bg-white border border-[#EDE2D2] p-10 text-center text-xs text-[#929D79]">No payment records found.</div>}
+        {isLoading && <div className="bg-white border border-[#EDE2D2] p-10 text-center text-xs text-[#6B645A]">Loading payments...</div>}
+        {isError && <div className="bg-white border border-red-200 p-10 text-center text-xs text-red-700">Could not load payments: {(error as any)?.message || 'Access denied or server error.'}</div>}
+        {!isLoading && !isError && !payments.length && <div className="bg-white border border-[#EDE2D2] p-10 text-center text-xs text-[#929D79]">No payment records found.</div>}
       </div>
+      {data && (data.next || data.previous) && (
+        <div className="flex items-center justify-end gap-2 text-xs">
+          <button disabled={!data.previous} onClick={() => setPage((p) => Math.max(1, p - 1))} className="px-3 py-1.5 border border-[#EDE2D2] bg-white disabled:opacity-40">Previous</button>
+          <span className="px-2 text-[#6B645A]">Page {page}</span>
+          <button disabled={!data.next} onClick={() => setPage((p) => p + 1)} className="px-3 py-1.5 border border-[#EDE2D2] bg-white disabled:opacity-40">Next</button>
+        </div>
+      )}
     </div>
   )
 }

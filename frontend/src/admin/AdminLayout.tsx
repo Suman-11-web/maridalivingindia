@@ -1,66 +1,76 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity, BarChart3, Box, Briefcase, CreditCard, FileText, Gift,
-  Heart, Image, Layers, LayoutDashboard, LogOut, Menu, Moon, Package,
+  Heart, Image, Layers, LayoutDashboard, LogOut, Mail, Menu, Moon, Package,
   Palette, Settings, Shield, ShoppingBag, Sun, Tag, Truck, Users, X,
 } from 'lucide-react'
 import { apiRequest } from '../services/api'
 
-const NAV_GROUPS = [
+interface NavItem {
+  label: string
+  to: string
+  icon: any
+  end?: boolean
+  capability?: string
+}
+
+const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: 'WORKSPACE',
     items: [
-      { label: 'Overview', to: '/admin', icon: LayoutDashboard, end: true },
-      { label: 'Orders', to: '/admin/orders', icon: ShoppingBag },
-      { label: 'Payments', to: '/admin/payments', icon: CreditCard },
-      { label: 'Customers', to: '/admin/customers', icon: Users },
+      { label: 'Overview', to: '/admin', icon: LayoutDashboard, end: true, capability: 'can_view_reports' },
+      { label: 'Orders', to: '/admin/orders', icon: ShoppingBag, capability: 'can_manage_orders' },
+      { label: 'Payments', to: '/admin/payments', icon: CreditCard, capability: 'can_verify_payments' },
+      { label: 'Customers', to: '/admin/customers', icon: Users, capability: 'can_manage_customers' },
     ],
   },
   {
     title: 'CATALOGUE',
     items: [
-      { label: 'Products', to: '/admin/products', icon: Package },
-      { label: 'Categories', to: '/admin/categories', icon: Layers },
-      { label: 'Inventory', to: '/admin/inventory', icon: Box },
-      { label: 'Hamper Builder', to: '/admin/hampers', icon: Gift },
+      { label: 'Products', to: '/admin/products', icon: Package, capability: 'can_manage_catalogue' },
+      { label: 'Categories', to: '/admin/categories', icon: Layers, capability: 'can_manage_catalogue' },
+      { label: 'Inventory', to: '/admin/inventory', icon: Box, capability: 'can_manage_catalogue' },
+      { label: 'Hamper Builder', to: '/admin/hampers', icon: Gift, capability: 'can_manage_catalogue' },
     ],
   },
   {
     title: 'MARKETING',
     items: [
-      { label: 'Coupons', to: '/admin/coupons', icon: Tag },
-      { label: 'Homepage Banners', to: '/admin/banners', icon: Image },
+      { label: 'Coupons', to: '/admin/coupons', icon: Tag, capability: 'can_manage_catalogue' },
+      { label: 'Homepage Banners', to: '/admin/banners', icon: Image, capability: 'can_manage_cms' },
     ],
   },
   {
     title: 'BUSINESS',
     items: [
-      { label: 'Corporate Enquiries', to: '/admin/enquiries/corporate', icon: Briefcase },
-      { label: 'Wedding Enquiries', to: '/admin/enquiries/wedding', icon: Heart },
-      { label: 'Shipping & Pincodes', to: '/admin/shipping', icon: Truck },
-      { label: 'Reports', to: '/admin/reports', icon: BarChart3 },
+      { label: 'Corporate Enquiries', to: '/admin/enquiries/corporate', icon: Briefcase, capability: 'can_manage_orders' },
+      { label: 'Wedding Enquiries', to: '/admin/enquiries/wedding', icon: Heart, capability: 'can_manage_orders' },
+      { label: 'Contact Inbox', to: '/admin/enquiries/contact', icon: Mail, capability: 'can_manage_orders' },
+      { label: 'Shipping & Pincodes', to: '/admin/shipping', icon: Truck, capability: 'can_manage_orders' },
+      { label: 'Reports', to: '/admin/reports', icon: BarChart3, capability: 'can_view_reports' },
     ],
   },
   {
     title: 'WEBSITE',
     items: [
-      { label: 'Branding & Colours', to: '/admin/cms/settings', icon: Palette },
-      { label: 'Legal & Pages', to: '/admin/cms/pages', icon: FileText },
+      { label: 'Branding & Colours', to: '/admin/cms/settings', icon: Palette, capability: 'can_manage_cms' },
+      { label: 'Legal & Pages', to: '/admin/cms/pages', icon: FileText, capability: 'can_manage_cms' },
     ],
   },
   {
     title: 'SYSTEM',
     items: [
-      { label: 'Payment Settings', to: '/admin/settings/payment', icon: Settings },
-      { label: 'Staff & Roles', to: '/admin/staff', icon: Shield },
-      { label: 'Activity Logs', to: '/admin/activity-logs', icon: Activity },
+      { label: 'Payment Settings', to: '/admin/settings/payment', icon: Settings, capability: 'can_manage_settings' },
+      { label: 'Staff & Roles', to: '/admin/staff', icon: Shield, capability: 'can_manage_settings' },
+      { label: 'Activity Logs', to: '/admin/activity-logs', icon: Activity, capability: 'can_view_reports' },
     ],
   },
 ]
 
 export function AdminLayout() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [user, setUser] = useState<any>(null)
   const [checking, setChecking] = useState(true)
   const [dark, setDark] = useState(false)
@@ -72,6 +82,27 @@ export function AdminLayout() {
       .catch(() => navigate('/admin/login'))
       .finally(() => setChecking(false))
   }, [navigate])
+
+  const canAccess = (cap?: string) => {
+    if (!cap || !user) return true
+    if (user.is_superuser) return true
+    return Boolean(user.capabilities?.[cap])
+  }
+
+  const visibleGroups = NAV_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((it) => canAccess(it.capability)),
+  })).filter((g) => g.items.length > 0)
+
+  // Redirect restricted staff who land on /admin without Overview permission to their first allowed page
+  useEffect(() => {
+    if (!checking && user && location.pathname === '/admin' && !canAccess('can_view_reports')) {
+      const firstAllowed = visibleGroups[0]?.items[0]?.to
+      if (firstAllowed && firstAllowed !== '/admin') {
+        navigate(firstAllowed, { replace: true })
+      }
+    }
+  }, [checking, user, location.pathname])
 
   const handleLogout = async () => {
     await apiRequest('/admin/auth/logout/', { method: 'POST' }).catch(() => {})
@@ -101,7 +132,7 @@ export function AdminLayout() {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-          {NAV_GROUPS.map((g) => (
+          {visibleGroups.map((g) => (
             <div key={g.title}>
               <p className="px-3 text-[10px] tracking-[0.22em] uppercase text-[#C6A46B]/80 mb-1.5">{g.title}</p>
               <div className="space-y-0.5">

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
@@ -256,23 +256,39 @@ export function AdminProductsPage() {
             body: JSON.stringify({ is_active: true }),
           })
         }
+        const failedExtras: string[] = []
+        let extraUploaded = 0
         for (const extraFile of additionalImageFiles) {
-          const extraFd = new FormData()
-          extraFd.append('image', extraFile)
-          extraFd.append('alt_text', created.title)
-          extraFd.append('is_featured', 'false')
-          await apiRequest(`/admin/products/${created.id}/images/`, {
-            method: 'POST',
-            body: extraFd,
-            isFormData: true,
-          })
+          try {
+            const extraFd = new FormData()
+            extraFd.append('image', extraFile)
+            extraFd.append('alt_text', created.title)
+            extraFd.append('is_featured', 'false')
+            await apiRequest(`/admin/products/${created.id}/images/`, {
+              method: 'POST',
+              body: extraFd,
+              isFormData: true,
+            })
+            extraUploaded += 1
+          } catch {
+            failedExtras.push(extraFile.name)
+          }
         }
-        const uploadedCount = (primaryImageFile ? 1 : 0) + additionalImageFiles.length
+        const uploadedCount = (primaryImageFile ? 1 : 0) + extraUploaded
         clearStagedImages()
-        notify(`Created "${created.title}" with ${uploadedCount} product image${uploadedCount === 1 ? '' : 's'}.`)
+        if (failedExtras.length > 0) {
+          notify(
+            `Created "${created.title}" with ${uploadedCount} image(s), but failed to upload: ${failedExtras.join(', ')}. You can retry below.`,
+            'err'
+          )
+        } else {
+          notify(`Created "${created.title}" with ${uploadedCount} product image${uploadedCount === 1 ? '' : 's'}.`)
+        }
         triggerUploadCelebration(
-          'Product Published & Uploaded',
-          `"${created.title}" is now live with ${uploadedCount} product photo${uploadedCount === 1 ? '' : 's'}.`
+          payload.is_active ? 'Product Published & Uploaded' : 'Draft Product Created',
+          payload.is_active
+            ? `"${created.title}" is now live with ${uploadedCount} product photo${uploadedCount === 1 ? '' : 's'}.`
+            : `"${created.title}" was saved as a Draft with ${uploadedCount} product photo${uploadedCount === 1 ? '' : 's'}.`
         )
         const refreshed = await apiRequest(`/admin/products/${created.id}/`)
         setEditingProduct(refreshed)
@@ -978,14 +994,30 @@ export function AdminSimpleResourcePage({
   allowEdit?: boolean
   allowDelete?: boolean
 }) {
-  const { data, refetch } = useQuery({
-    queryKey: ['admin-res', endpoint],
-    queryFn: () => apiRequest(endpoint),
-  })
+  const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<any>(null)
+  const [editingEndpoint, setEditingEndpoint] = useState<string | null>(null)
   const [formData, setFormData] = useState<Record<string, any>>({})
   const [statusMsg, setStatusMsg] = useState('')
+
+  useEffect(() => {
+    setEditing(null)
+    setEditingEndpoint(null)
+    setFormData({})
+    setStatusMsg('')
+    setPage(1)
+  }, [endpoint])
+
+  const pagedEndpoint = endpoint.includes('?') ? `${endpoint}&page=${page}` : `${endpoint}?page=${page}`
+  const { data, refetch, isLoading, isError, error } = useQuery({
+    queryKey: ['admin-res', endpoint, page],
+    queryFn: () => apiRequest(pagedEndpoint),
+    retry: false,
+  })
   const rows = Array.isArray(data) ? data : data?.results || []
+  const hasPagination = !Array.isArray(data) && Boolean(data?.next || data?.previous)
+  const errMessage = (error as any)?.message || ''
+  const isForbidden = isError && /403|permission|forbidden/i.test(errMessage)
 
   const openNew = () => {
     const initial: Record<string, any> = {}
@@ -994,6 +1026,7 @@ export function AdminSimpleResourcePage({
     })
     setFormData(initial)
     setEditing({ _new: true })
+    setEditingEndpoint(endpoint)
   }
 
   const openEdit = (row: any) => {
@@ -1003,20 +1036,28 @@ export function AdminSimpleResourcePage({
     })
     setFormData(initial)
     setEditing(row)
+    setEditingEndpoint(endpoint)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!editingEndpoint || editingEndpoint !== endpoint) {
+      setStatusMsg('Resource changed; edit cancelled safely.')
+      setEditing(null)
+      setEditingEndpoint(null)
+      return
+    }
     setStatusMsg('')
     try {
       if (editing?._new) {
-        await apiRequest(endpoint, { method: 'POST', body: JSON.stringify(formData) })
+        await apiRequest(editingEndpoint, { method: 'POST', body: JSON.stringify(formData) })
         setStatusMsg('Record created successfully.')
       } else if (editing?.id) {
-        await apiRequest(`${endpoint}${editing.id}/`, { method: 'PATCH', body: JSON.stringify(formData) })
+        await apiRequest(`${editingEndpoint}${editing.id}/`, { method: 'PATCH', body: JSON.stringify(formData) })
         setStatusMsg('Record updated successfully.')
       }
       setEditing(null)
+      setEditingEndpoint(null)
       refetch()
     } catch (err: any) {
       setStatusMsg(err.message)
@@ -1111,12 +1152,27 @@ export function AdminSimpleResourcePage({
                 )}
               </tr>
             ))}
-            {!rows.length && (
+            {isLoading ? (
+              <tr><td colSpan={columns.length + (allowEdit || allowDelete ? 1 : 0)} className="p-8 text-center text-[#6B645A]">Loading {title.toLowerCase()}...</td></tr>
+            ) : isForbidden ? (
+              <tr><td colSpan={columns.length + (allowEdit || allowDelete ? 1 : 0)} className="p-8 text-center text-red-700">Access restricted: your staff role does not have permission to view {title}.</td></tr>
+            ) : isError ? (
+              <tr><td colSpan={columns.length + (allowEdit || allowDelete ? 1 : 0)} className="p-8 text-center text-red-700">Could not load {title}: {errMessage || 'Server error.'}</td></tr>
+            ) : !rows.length ? (
               <tr><td colSpan={columns.length + (allowEdit || allowDelete ? 1 : 0)} className="p-8 text-center text-[#929D79]">No records yet.</td></tr>
-            )}
+            ) : null}
           </tbody>
         </table>
       </div>
+      {hasPagination && (
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-[#6B645A]">Showing page {page}{data?.count ? ` · ${data.count} total records` : ''}</span>
+          <div className="flex gap-2">
+            <button disabled={!data?.previous} onClick={() => setPage((p) => Math.max(1, p - 1))} className="px-3 py-1.5 border border-[#EDE2D2] bg-white disabled:opacity-40">Previous</button>
+            <button disabled={!data?.next} onClick={() => setPage((p) => p + 1)} className="px-3 py-1.5 border border-[#EDE2D2] bg-white disabled:opacity-40">Next</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

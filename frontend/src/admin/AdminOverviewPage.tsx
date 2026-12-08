@@ -6,13 +6,29 @@ import { apiRequest, formatINR } from '../services/api'
 
 export function AdminOverviewPage() {
   const [days, setDays] = useState(30)
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ['admin-dashboard', days],
     queryFn: () => apiRequest(`/admin/dashboard/?days=${days}`),
+    retry: false,
   })
 
-  if (isLoading || !data) {
+  if (isLoading) {
     return <div className="text-sm text-[#6B645A]">Loading live database analytics...</div>
+  }
+
+  if (isError || !data) {
+    const msg = (error as any)?.message || ''
+    const isForbidden = /403|permission|forbidden/i.test(msg)
+    return (
+      <div className="bg-white border border-red-200 p-6 text-sm text-red-700 space-y-1">
+        <p className="font-semibold">{isForbidden ? 'Access Restricted' : 'Unable to Load Analytics'}</p>
+        <p className="text-xs">
+          {isForbidden
+            ? 'Your staff role does not include report/analytics overview access. Please use an authorized section from the sidebar.'
+            : msg || 'Please try again shortly.'}
+        </p>
+      </div>
+    )
   }
 
   const k = data.kpis

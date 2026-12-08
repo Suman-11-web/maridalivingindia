@@ -1,7 +1,7 @@
 from decimal import Decimal
 from django.core.validators import MinValueValidator
 from django.db import models
-from apps.core_utils import randomized_upload_path
+from apps.core_utils import get_private_storage, randomized_upload_path
 
 
 class ShippingSettings(models.Model):
@@ -49,6 +49,16 @@ class ShippingSettings(models.Model):
             obj.alternative_couriers = ["BlueDart", "DTDC", "Xpressbees", "India Post", "Shiprocket Manual"]
             obj.save(update_fields=["alternative_couriers"])
         return obj
+
+    @classmethod
+    def get_solo_readonly(cls):
+        obj = cls.objects.filter(pk=1).first()
+        if obj is not None:
+            return obj
+        return cls(
+            pk=1,
+            alternative_couriers=["BlueDart", "DTDC", "Xpressbees", "India Post", "Shiprocket Manual"],
+        )
 
 
 class ShippingZone(models.Model):
@@ -136,7 +146,12 @@ class Shipment(models.Model):
     height_cm = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("12.00"))
     shipment_date = models.DateField(null=True, blank=True)
     label_url = models.URLField(blank=True)
-    label_file = models.FileField(upload_to=randomized_upload_path("shipping_labels"), null=True, blank=True)
+    label_file = models.FileField(
+        storage=get_private_storage,
+        upload_to=randomized_upload_path("shipping_labels"),
+        null=True,
+        blank=True,
+    )
     pickup_scheduled_at = models.DateTimeField(null=True, blank=True)
     shiprocket_status = models.CharField(max_length=80, blank=True)
     last_synced_at = models.DateTimeField(null=True, blank=True)

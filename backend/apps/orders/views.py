@@ -176,6 +176,7 @@ class AdminOrderViewSet(viewsets.ReadOnlyModelViewSet):
             )
         if new_status == "CANCELLED":
             cancel_order(order, actor=request.user, note=note or "Cancelled by admin")
+            order = self.get_queryset().get(pk=order.pk)
         else:
             prev = order.fulfilment_status
             order.fulfilment_status = new_status
@@ -224,6 +225,7 @@ class AdminOrderViewSet(viewsets.ReadOnlyModelViewSet):
             )
         except Exception as exc:
             return Response({"message": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        order = self.get_queryset().get(pk=order.pk)
         log_admin_action(request, "REFUND_RECORDED", "Order", order.id, f"Refund ₹{refund.amount} recorded for {order.order_number}")
         return Response(AdminOrderDetailSerializer(order).data)
 

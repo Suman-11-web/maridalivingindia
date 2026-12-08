@@ -1,8 +1,10 @@
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 import os
 from urllib.parse import urlparse
 from django.db.models import Count
+from django.http import FileResponse, Http404
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from rest_framework import serializers, status, viewsets
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny
@@ -101,8 +103,9 @@ class AdminShipmentSerializer(serializers.ModelSerializer):
 
     def get_label_file_url(self, obj):
         if obj.label_file:
+            rel = f"/api/v1/admin/shipping/shipments/{obj.id}/label-file/"
             req = self.context.get("request")
-            return req.build_absolute_uri(obj.label_file.url) if req else obj.label_file.url
+            return req.build_absolute_uri(rel) if req else rel
         return ""
 
 
@@ -147,7 +150,7 @@ class AdminShippingSettingsView(APIView):
     permission_classes = [capability_permission("can_manage_settings")]
 
     def get(self, request):
-        s = ShippingSettings.get_solo()
+        s = ShippingSettings.get_solo_readonly()
         return Response(ShippingSettingsSerializer(s).data)
 
     def patch(self, request):
@@ -172,7 +175,7 @@ class AdminShipmentListView(APIView):
             qs = qs.filter(shipment_status=status_filter)
         if provider:
             qs = qs.filter(provider=provider)
-        settings_obj = ShippingSettings.get_solo()
+        settings_obj = ShippingSettings.get_solo_readonly()
         return Response({
             "shipping_mode": settings_obj.shipping_mode,
             "preferred_courier": settings_obj.preferred_courier,
@@ -252,21 +255,68 @@ class AdminManualShipmentView(APIView):
         shipment.shiprocket_order_id = (data.get("shiprocket_order_id") or "").strip()[:80]
         shipment.shiprocket_shipment_id = (data.get("shiprocket_shipment_id") or "").strip()[:80]
         shipment.shipment_status = new_ship_status
+        field_errors = {}
+        parsed_charge = None
         if data.get("shipping_charge_actual") not in (None, ""):
-            shipment.shipping_charge_actual = Decimal(str(data.get("shipping_charge_actual")))
+            try:
+                parsed_charge = Decimal(str(data.get("shipping_charge_actual")).strip())
+                if parsed_charge < 0 or not parsed_charge.is_finite():
+                    field_errors["shipping_charge_actual"] = "Shipping charge must be a non-negative number."
+            except (InvalidOperation, ValueError):
+                field_errors["shipping_charge_actual"] = "Enter a valid numeric shipping charge."
+
+        parsed_weight = None
         if data.get("weight_grams") not in (None, ""):
-            shipment.weight_grams = max(1, int(data.get("weight_grams")))
+            try:
+                parsed_weight = int(str(data.get("weight_grams")).strip())
+                if parsed_weight <= 0:
+                    field_errors["weight_grams"] = "Weight must be a positive integer in grams."
+            except (ValueError, TypeError):
+                field_errors["weight_grams"] = "Enter a valid integer weight in grams."
+
+        parsed_dims = {}
         for dim in ("length_cm", "breadth_cm", "height_cm"):
             if data.get(dim) not in (None, ""):
-                setattr(shipment, dim, Decimal(str(data.get(dim))))
-        if data.get("shipment_date"):
-            shipment.shipment_date = data.get("shipment_date")
-        if data.get("estimated_delivery_date"):
-            shipment.estimated_delivery_date = data.get("estimated_delivery_date")
+                try:
+                    val = Decimal(str(data.get(dim)).strip())
+                    if val <= 0 or not val.is_finite():
+                        field_errors[dim] = f"{dim.replace('_', ' ')} must be a positive number."
+                    else:
+                        parsed_dims[dim] = val
+                except (InvalidOperation, ValueError):
+                    field_errors[dim] = f"Enter a valid numeric {dim.replace('_', ' ')}."
+
+        parsed_dates = {}
+        for df in ("shipment_date", "estimated_delivery_date"):
+            if data.get(df) not in (None, ""):
+                d = parse_date(str(data.get(df)).strip())
+                if not d:
+                    field_errors[df] = f"{df.replace('_', ' ')} must be in YYYY-MM-DD format."
+                else:
+                    parsed_dates[df] = d
+
+        if field_errors:
+            first_msg = next(iter(field_errors.values()))
+            return Response({"message": first_msg, "errors": field_errors}, status=status.HTTP_400_BAD_REQUEST)
+
+        if parsed_charge is not None:
+            shipment.shipping_charge_actual = parsed_charge
+        if parsed_weight is not None:
+            shipment.weight_grams = parsed_weight
+        for dim, val in parsed_dims.items():
+            setattr(shipment, dim, val)
+        for df, val in parsed_dates.items():
+            setattr(shipment, df, val)
         if "notes" in data:
             shipment.notes = (data.get("notes") or "")[:1000]
         if request.FILES.get("label_file"):
-            shipment.label_file = request.FILES["label_file"]
+            lf = request.FILES["label_file"]
+            ext = os.path.splitext(lf.name)[1].lower()
+            if ext not in (".pdf", ".png", ".jpg", ".jpeg", ".webp"):
+                return Response({"message": "Shipping label must be a PDF, PNG, JPG, or WebP file."}, status=status.HTTP_400_BAD_REQUEST)
+            if lf.size > 5 * 1024 * 1024:
+                return Response({"message": "Shipping label exceeds 5 MB limit."}, status=status.HTTP_400_BAD_REQUEST)
+            shipment.label_file = lf
 
         if new_ship_status in ("SHIPPED", "IN_TRANSIT") and not shipment.dispatched_at:
             shipment.dispatched_at = timezone.now()
@@ -300,6 +350,21 @@ class AdminManualShipmentView(APIView):
             f"Saved manual shipment ({provider}, {courier_name}, AWB={awb or 'pending'}, status={new_ship_status}) for {order.order_number}",
         )
         return Response(AdminShipmentSerializer(shipment, context={"request": request}).data)
+
+
+class AdminShipmentLabelDownloadView(APIView):
+    """Serves private shipping label files strictly to authenticated order managers."""
+    permission_classes = [capability_permission("can_manage_orders")]
+
+    def get(self, request, shipment_id: int):
+        shipment = Shipment.objects.filter(pk=shipment_id).first()
+        if not shipment or not shipment.label_file:
+            raise Http404("Shipping label not found.")
+        try:
+            f = shipment.label_file.open("rb")
+        except FileNotFoundError:
+            raise Http404("Shipping label file missing.")
+        return FileResponse(f, as_attachment=False, filename=os.path.basename(shipment.label_file.name))
 
 
 class AdminShiprocketTestConnectionView(APIView):
@@ -373,7 +438,10 @@ class ShiprocketWebhookView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
+        client = ShiprocketClient()
         expected = os.environ.get("SHIPROCKET_WEBHOOK_TOKEN", "").strip()
+        if not client.mock_mode and not expected:
+            return Response({"message": "Shiprocket webhook authentication is not configured."}, status=status.HTTP_403_FORBIDDEN)
         if expected and request.headers.get("X-Api-Key") != expected:
             return Response({"message": "Invalid webhook token."}, status=status.HTTP_403_FORBIDDEN)
         awb = (request.data.get("awb") or "").strip()

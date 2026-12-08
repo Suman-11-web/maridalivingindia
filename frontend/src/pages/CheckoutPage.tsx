@@ -44,6 +44,7 @@ export function CheckoutPage() {
   const [serverPreview, setServerPreview] = useState<any>(null)
   const [previewError, setPreviewError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [orderCreated, setOrderCreated] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState('')
   const idempotencyKey = useMemo(() => `mli-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`, [])
 
@@ -159,6 +160,7 @@ export function CheckoutPage() {
           items: apiItemsPayload,
         }),
       })
+      setOrderCreated(order.order_number)
       clearCart()
       // Save guest order reference locally for convenience
       try {
@@ -166,12 +168,22 @@ export function CheckoutPage() {
         recent.unshift({ order_number: order.order_number, access_token: order.access_token, created_at: order.created_at })
         localStorage.setItem('mrida-recent-orders', JSON.stringify(recent.slice(0, 10)))
       } catch {}
-      navigate(`/order/${order.order_number}/payment?token=${encodeURIComponent(order.access_token)}`)
+      navigate(`/order/${order.order_number}/payment?token=${encodeURIComponent(order.access_token)}`, { replace: true })
     } catch (err: any) {
       setSubmitError(err.message)
     } finally {
       setSubmitting(false)
     }
+  }
+
+  if (orderCreated) {
+    return (
+      <div className="luxury-container py-20 text-center space-y-3">
+        <CheckCircle2 className="w-10 h-10 mx-auto text-[#39451F]" />
+        <h1 className="font-serif-luxury text-4xl text-[#252E17]">Order {orderCreated} Created</h1>
+        <p className="text-sm text-[#6B645A]">Loading your secure payment and confirmation details...</p>
+      </div>
+    )
   }
 
   if (items.length === 0) {
@@ -377,9 +389,10 @@ export function CheckoutPage() {
               <label className="flex items-start gap-2.5 text-xs text-[#29251F] cursor-pointer">
                 <input type="checkbox" {...register('terms_accepted')} className="mt-0.5 accent-[#39451F]" />
                 <span>
-                  I accept Mrida Living India’s <Link to="/legal/terms-and-conditions" className="underline text-[#39451F]">Terms & Conditions</Link>,{' '}
-                  <Link to="/legal/shipping-policy" className="underline text-[#39451F]">Shipping Policy</Link>, and{' '}
-                  <Link to="/legal/refund-and-return-policy" className="underline text-[#39451F]">Refund Policy</Link>.
+                  I accept Mrida Living India’s{' '}
+                  <a href="/legal/terms-and-conditions" target="_blank" rel="noopener noreferrer" className="underline text-[#39451F]">Terms &amp; Conditions</a>,{' '}
+                  <a href="/legal/shipping-policy" target="_blank" rel="noopener noreferrer" className="underline text-[#39451F]">Shipping Policy</a>, and{' '}
+                  <a href="/legal/refund-and-return-policy" target="_blank" rel="noopener noreferrer" className="underline text-[#39451F]">Refund Policy</a>.
                 </span>
               </label>
               {errors.terms_accepted && <p className="text-xs text-red-700">{errors.terms_accepted.message}</p>}

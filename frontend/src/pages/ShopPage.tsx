@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
@@ -14,6 +14,12 @@ export function ShopPage() {
   const [searchInput, setSearchInput] = useState(params.get('search') || '')
   const [minPrice, setMinPrice] = useState(params.get('min_price') || '')
   const [maxPrice, setMaxPrice] = useState(params.get('max_price') || '')
+
+  useEffect(() => {
+    setSearchInput(params.get('search') || '')
+    setMinPrice(params.get('min_price') || '')
+    setMaxPrice(params.get('max_price') || '')
+  }, [params])
   const wishlistIds = useWishlistStore((s) => s.productIds)
 
   const category = params.get('category') || ''
@@ -40,22 +46,26 @@ export function ShopPage() {
   if (inStock) queryStr.set('in_stock', 'true')
   if (params.get('min_price')) queryStr.set('min_price', params.get('min_price')!)
   if (params.get('max_price')) queryStr.set('max_price', params.get('max_price')!)
+  if (wishlistOnly && wishlistIds.length > 0) queryStr.set('ids', wishlistIds.join(','))
   queryStr.set('page', String(page))
 
   const { data, isLoading } = useQuery<{ count: number; results: Product[]; next: string | null; previous: string | null }>({
-    queryKey: ['shop-products', queryStr.toString()],
+    queryKey: ['shop-products', queryStr.toString(), wishlistOnly ? wishlistIds.join(',') : 'all'],
     queryFn: () => apiRequest(`/products/?${queryStr.toString()}`),
+    enabled: !wishlistOnly || wishlistIds.length > 0,
   })
 
   const updateParam = (key: string, val: string) => {
     const next = new URLSearchParams(params)
     if (val) next.set(key, val)
     else next.delete(key)
-    next.set('page', '1')
+    if (key !== 'page') {
+      next.set('page', '1')
+    }
     setParams(next)
   }
 
-  const products = (data?.results || []).filter((p) => (wishlistOnly ? wishlistIds.includes(p.id) : true))
+  const products = wishlistOnly && wishlistIds.length === 0 ? [] : data?.results || []
 
   return (
     <div className="luxury-container py-12">
@@ -183,6 +193,7 @@ export function ShopPage() {
                   else next.delete('min_price')
                   if (maxPrice) next.set('max_price', maxPrice)
                   else next.delete('max_price')
+                  next.set('page', '1')
                   setParams(next)
                 }}
                 className="mt-2 w-full border border-[#39451F] text-[#39451F] py-1.5 text-[11px] uppercase tracking-wider hover:bg-[#39451F] hover:text-white transition"

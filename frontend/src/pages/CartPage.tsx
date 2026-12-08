@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Minus, Plus, ShoppingBag, Tag, Trash2 } from 'lucide-react'
 import { useCartStore } from '../stores/cartStore'
-import { apiRequest, formatINR } from '../services/api'
+import { apiRequest, formatINR, resolveMediaUrl } from '../services/api'
 import { usePageSEO } from '../hooks/useSiteSettings'
 
 export function CartPage() {
@@ -10,9 +10,41 @@ export function CartPage() {
   const { items, updateQuantity, removeItem, subtotal, couponCode, setCouponCode } = useCartStore()
   const [couponInput, setCouponInput] = useState(couponCode)
   const [couponMsg, setCouponMsg] = useState('')
+  const [couponError, setCouponError] = useState(false)
   const [discount, setDiscount] = useState(0)
 
   const sub = subtotal()
+
+  useEffect(() => {
+    setCouponInput(couponCode)
+    if (!couponCode || sub <= 0) {
+      setDiscount(0)
+      if (!couponCode) setCouponMsg('')
+      return
+    }
+    let active = true
+    apiRequest('/coupons/validate/', {
+      method: 'POST',
+      body: JSON.stringify({ code: couponCode, subtotal: String(sub) }),
+    })
+      .then((res) => {
+        if (!active) return
+        setDiscount(parseFloat(res.discount) || 0)
+        setCouponMsg(res.message || `Coupon ${res.code} applied.`)
+        setCouponError(false)
+      })
+      .catch((err: any) => {
+        if (!active) return
+        setDiscount(0)
+        setCouponCode('')
+        setCouponMsg(err.message || 'Saved coupon is no longer valid for this bag.')
+        setCouponError(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [couponCode, sub, setCouponCode])
+
   const shippingEst = sub >= 3000 || sub === 0 ? 0 : 150
   const finalEst = Math.max(0, sub - discount) + shippingEst
 
@@ -27,10 +59,12 @@ export function CartPage() {
       setCouponCode(res.code)
       setDiscount(parseFloat(res.discount))
       setCouponMsg(res.message)
+      setCouponError(false)
     } catch (err: any) {
       setDiscount(0)
       setCouponCode('')
       setCouponMsg(err.message)
+      setCouponError(true)
     }
   }
 
@@ -52,7 +86,7 @@ export function CartPage() {
           <div className="lg:col-span-2 space-y-4">
             {items.map((item) => (
               <div key={item.localId} className="bg-white border border-[#EDE2D2] p-5 flex gap-5">
-                <img src={item.image_url} alt={item.title} className="w-24 h-24 object-cover shrink-0" />
+                <img src={resolveMediaUrl(item.image_url)} alt={item.title} className="w-24 h-24 object-cover shrink-0" />
                 <div className="flex-1">
                   <div className="flex justify-between gap-2">
                     <h2 className="font-serif-luxury text-xl text-[#252E17]">{item.title}</h2>
@@ -100,7 +134,7 @@ export function CartPage() {
               </div>
               <button type="submit" className="btn-olive px-4 py-2 text-xs uppercase tracking-wider">Apply</button>
             </form>
-            {couponMsg && <p className="text-xs text-[#39451F]">{couponMsg}</p>}
+            {couponMsg && <p className={`text-xs ${couponError ? 'text-red-700' : 'text-[#39451F]'}`}>{couponMsg}</p>}
 
             <div className="space-y-2 text-sm border-t border-[#EDE2D2] pt-4">
               <div className="flex justify-between"><span className="text-[#6B645A]">Subtotal</span><span>{formatINR(sub)}</span></div>

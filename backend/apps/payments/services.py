@@ -1,8 +1,9 @@
 from decimal import Decimal
 import re
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
-from apps.inventory.services import commit_order_reservations
+from apps.inventory.services import reconcile_and_commit_order_reservations
 from apps.orders.models import Order, OrderStatusHistory
 from apps.payments.models import Payment, PaymentAudit, PaymentSubmission, RefundRecord
 
@@ -68,10 +69,13 @@ def submit_upi_payment_proof(order: Order, utr_number: str, payer_vpa: str = "",
 @transaction.atomic
 def approve_upi_payment(payment: Payment, actor, received_amount: Decimal, verified_utr: str, notes: str = "") -> Payment:
     payment = Payment.objects.select_for_update().select_related("order").get(pk=payment.pk)
+    order = Order.objects.select_for_update().get(pk=payment.order_id)
     if payment.method != "UPI_QR":
         raise ValueError("Only UPI payments can be approved via UPI verification.")
-    if payment.status == "PAID":
-        raise ValueError("Payment is already marked as PAID.")
+    if order.fulfilment_status == "CANCELLED":
+        raise ValueError("Cannot approve payment for a cancelled order.")
+    if payment.status in ("PAID", "REFUNDED", "PARTIALLY_REFUNDED"):
+        raise ValueError(f"Payment cannot be approved from {payment.status} status.")
 
     clean_utr = (verified_utr or "").strip().upper()
     if not UTR_PATTERN.match(clean_utr):
@@ -84,6 +88,8 @@ def approve_upi_payment(payment: Payment, actor, received_amount: Decimal, verif
             f"Received amount (₹{received_amount}) is less than expected order amount (₹{payment.expected_amount})."
         )
 
+    reconcile_and_commit_order_reservations(order, actor=actor)
+
     prev = payment.status
     payment.status = "PAID"
     payment.approved_utr = clean_utr
@@ -93,13 +99,10 @@ def approve_upi_payment(payment: Payment, actor, received_amount: Decimal, verif
     payment.rejection_reason = ""
     payment.save()
 
-    order = payment.order
     order.payment_status = "PAID"
     if order.fulfilment_status == "PENDING_CONFIRMATION":
         order.fulfilment_status = "CONFIRMED"
     order.save(update_fields=["payment_status", "fulfilment_status", "updated_at"])
-
-    commit_order_reservations(order, actor=actor)
 
     PaymentAudit.objects.create(
         payment=payment,
@@ -163,12 +166,17 @@ def reject_upi_payment(payment: Payment, actor, reason: str) -> Payment:
 @transaction.atomic
 def record_cod_collection(payment: Payment, actor, collected_amount: Decimal, notes: str = "") -> Payment:
     payment = Payment.objects.select_for_update().select_related("order").get(pk=payment.pk)
+    order = Order.objects.select_for_update().get(pk=payment.order_id)
     if payment.method != "COD":
         raise ValueError("COD collection applies only to Cash on Delivery orders.")
-    if payment.status == "COD_COLLECTED":
-        raise ValueError("COD payment has already been recorded as collected.")
+    if order.fulfilment_status == "CANCELLED":
+        raise ValueError("Cannot record COD collection for a cancelled order.")
+    if payment.status in ("COD_COLLECTED", "REFUNDED", "PARTIALLY_REFUNDED"):
+        raise ValueError(f"COD collection cannot be recorded from {payment.status} status.")
     if collected_amount < payment.expected_amount:
         raise ValueError(f"Collected amount (₹{collected_amount}) is less than order total (₹{payment.expected_amount}).")
+
+    reconcile_and_commit_order_reservations(order, actor=actor)
 
     prev = payment.status
     payment.status = "COD_COLLECTED"
@@ -177,10 +185,8 @@ def record_cod_collection(payment: Payment, actor, collected_amount: Decimal, no
     payment.cod_collected_at = timezone.now()
     payment.save()
 
-    order = payment.order
     order.payment_status = "COD_COLLECTED"
     order.save(update_fields=["payment_status", "updated_at"])
-    commit_order_reservations(order, actor=actor)
 
     PaymentAudit.objects.create(
         payment=payment,
@@ -205,11 +211,17 @@ def record_cod_collection(payment: Payment, actor, collected_amount: Decimal, no
 
 @transaction.atomic
 def record_manual_refund(order: Order, actor, amount: Decimal, refund_reference: str, reason: str) -> RefundRecord:
+    order = Order.objects.select_for_update().get(pk=order.pk)
     payment = Payment.objects.select_for_update().get(order=order)
-    if payment.status not in ("PAID", "COD_COLLECTED"):
+    if payment.status not in ("PAID", "COD_COLLECTED", "PARTIALLY_REFUNDED"):
         raise ValueError("Refunds can only be recorded for orders with confirmed payment.")
-    if amount <= 0 or amount > payment.expected_amount:
-        raise ValueError("Refund amount must be positive and cannot exceed the order amount.")
+    paid_basis = payment.verified_amount if payment.verified_amount > 0 else payment.expected_amount
+    already_refunded = payment.refunds.aggregate(s=Sum("amount"))["s"] or Decimal("0.00")
+    remaining_refundable = paid_basis - already_refunded
+    if amount <= 0 or amount > remaining_refundable:
+        raise ValueError(
+            f"Refund amount must be positive and cannot exceed remaining refundable balance (₹{remaining_refundable})."
+        )
     if not (refund_reference or "").strip():
         raise ValueError("A manual bank/UPI refund transaction reference is required.")
 
@@ -221,30 +233,32 @@ def record_manual_refund(order: Order, actor, amount: Decimal, refund_reference:
         reason=reason.strip(),
         refunded_by=actor,
     )
+    new_total_refunded = already_refunded + amount
+    next_status = "REFUNDED" if new_total_refunded >= paid_basis else "PARTIALLY_REFUNDED"
     prev = payment.status
-    payment.status = "REFUNDED"
+    payment.status = next_status
     payment.save(update_fields=["status", "updated_at"])
 
-    order.payment_status = "REFUNDED"
+    order.payment_status = next_status
     order.save(update_fields=["payment_status", "updated_at"])
 
     PaymentAudit.objects.create(
         payment=payment,
         action="REFUNDED",
         previous_status=prev,
-        new_status="REFUNDED",
+        new_status=next_status,
         utr_reference=refund_reference.strip(),
         received_amount=-amount,
-        notes=f"Manual refund recorded: {reason.strip()}",
+        notes=f"Manual refund ₹{amount} (Cumulative: ₹{new_total_refunded}/₹{paid_basis}): {reason.strip()}",
         actor=actor,
         actor_email=getattr(actor, "email", ""),
     )
     OrderStatusHistory.objects.create(
         order=order,
         previous_status=prev,
-        new_status="REFUNDED",
+        new_status=next_status,
         category="PAYMENT",
-        note=f"Manual refund ₹{amount} (Ref: {refund_reference.strip()}) recorded by {actor.email}.",
+        note=f"Manual refund ₹{amount} (Ref: {refund_reference.strip()}, Total refunded: ₹{new_total_refunded}) recorded by {actor.email}.",
         changed_by=actor,
     )
     return refund
