@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, CheckCircle2, Lock, MapPin, ShieldCheck, Smartphone, Truck } from 'lucide-react'
 import { useCartStore } from '../stores/cartStore'
 import { apiRequest, formatINR } from '../services/api'
@@ -39,6 +40,7 @@ export function CheckoutPage() {
   useEffect(() => {
     closeDrawer()
   }, [closeDrawer])
+
   const [step, setStep] = useState(0)
   const [couponInput, setCouponInput] = useState(couponCode)
   const [serverPreview, setServerPreview] = useState<any>(null)
@@ -162,7 +164,6 @@ export function CheckoutPage() {
       })
       setOrderCreated(order.order_number)
       clearCart()
-      // Save guest order reference locally for convenience
       try {
         const recent = JSON.parse(localStorage.getItem('mrida-recent-orders') || '[]')
         recent.unshift({ order_number: order.order_number, access_token: order.access_token, created_at: order.created_at })
@@ -178,8 +179,14 @@ export function CheckoutPage() {
 
   if (orderCreated) {
     return (
-      <div className="luxury-container py-20 text-center space-y-3">
-        <CheckCircle2 className="w-10 h-10 mx-auto text-[#39451F]" />
+      <div className="luxury-container py-24 text-center space-y-4">
+        <motion.div
+          initial={{ scale: 0.85, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          className="w-16 h-16 rounded-full bg-[#39451F]/10 text-[#39451F] flex items-center justify-center mx-auto"
+        >
+          <CheckCircle2 className="w-8 h-8" />
+        </motion.div>
         <h1 className="font-serif-luxury text-4xl text-[#252E17]">Order {orderCreated} Created</h1>
         <p className="text-sm text-[#6B645A]">Loading your secure payment and confirmation details...</p>
       </div>
@@ -188,306 +195,441 @@ export function CheckoutPage() {
 
   if (items.length === 0) {
     return (
-      <div className="luxury-container py-20 text-center">
+      <div className="luxury-container py-24 text-center">
         <h1 className="font-serif-luxury text-4xl text-[#252E17]">Your Bag Is Empty</h1>
-        <Link to="/shop" className="mt-5 inline-block btn-olive px-7 py-3 text-xs uppercase tracking-widest">
+        <Link to="/shop" className="mt-6 inline-block btn-olive rounded-full px-8 py-3.5 text-xs uppercase tracking-widest">
           Explore Collections
         </Link>
       </div>
     )
   }
 
+  const inputClass =
+    'w-full rounded-xl border border-[#E8DFCE] bg-[#FAF6ED]/45 px-4 py-3 text-sm text-[#252E17] focus:bg-white focus:outline-none focus:border-[#39451F] transition'
+
   return (
-    <div className="luxury-container py-12">
-      <div className="mb-8">
-        <p className="text-[11px] tracking-[0.25em] uppercase text-[#C6A46B]">No Account Required</p>
-        <h1 className="font-serif-luxury text-4xl sm:text-5xl text-[#252E17] mt-1">Guest Checkout</h1>
-        <div className="mt-5 flex flex-wrap gap-2">
-          {STEP_LABELS.map((l, i) => (
-            <button
-              key={l}
-              type="button"
-              onClick={() => i < step && setStep(i)}
-              className={`px-3.5 py-2 text-xs uppercase tracking-wider border ${
-                step === i
-                  ? 'bg-[#39451F] text-[#FAF6ED] border-[#39451F]'
-                  : step > i
-                  ? 'bg-white border-[#C6A46B] text-[#252E17]'
-                  : 'bg-white/50 border-[#EDE2D2] text-[#929D79]'
-              }`}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
-      </div>
+    <div>
+      {/* Editorial Checkout Header */}
+      <section className="bg-gradient-to-b from-[#F5EFE2] via-[#FAF6ED] to-[#FAF6ED] border-b border-[#E8DFCE] py-10">
+        <div className="luxury-container">
+          <p className="text-[11px] tracking-[0.26em] uppercase text-[#C6A46B] font-semibold">No Account Required</p>
+          <h1 className="font-serif-luxury text-4xl sm:text-5xl text-[#252E17] mt-1">Guest Checkout</h1>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-        <div className="lg:col-span-2 bg-white border border-[#EDE2D2] p-6 sm:p-8 space-y-6">
-          {(previewError || submitError) && (
-            <div className="p-4 bg-red-50 border border-red-200 text-red-800 text-sm">
-              {submitError || previewError}
+          {/* Animated Progress Bar */}
+          <div className="mt-6 max-w-2xl">
+            <div className="h-1.5 w-full rounded-full bg-[#E8DFCE] overflow-hidden mb-4">
+              <motion.div
+                initial={false}
+                animate={{ width: `${((step + 1) / STEP_LABELS.length) * 100}%` }}
+                transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+                className="h-full rounded-full bg-gradient-to-r from-[#39451F] to-[#C6A46B]"
+              />
             </div>
-          )}
-
-          {/* Step 1 */}
-          {step === 0 && (
-            <div className="space-y-4">
-              <h2 className="font-serif-luxury text-3xl text-[#252E17]">Customer Information</h2>
-              <div>
-                <label className="block text-xs uppercase tracking-widest text-[#6B645A] mb-1">Full Name *</label>
-                <input {...register('customer_name')} className="w-full border border-[#EDE2D2] px-3.5 py-2.5 text-sm" placeholder="Aarav Sharma" />
-                {errors.customer_name && <p className="text-xs text-red-700 mt-1">{errors.customer_name.message}</p>}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs uppercase tracking-widest text-[#6B645A] mb-1">Email Address *</label>
-                  <input type="email" {...register('customer_email')} className="w-full border border-[#EDE2D2] px-3.5 py-2.5 text-sm" placeholder="name@example.com" />
-                  {errors.customer_email && <p className="text-xs text-red-700 mt-1">{errors.customer_email.message}</p>}
-                </div>
-                <div>
-                  <label className="block text-xs uppercase tracking-widest text-[#6B645A] mb-1">Mobile Number *</label>
-                  <input {...register('customer_phone')} className="w-full border border-[#EDE2D2] px-3.5 py-2.5 text-sm" placeholder="9845012345" />
-                  {errors.customer_phone && <p className="text-xs text-red-700 mt-1">{errors.customer_phone.message}</p>}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Step 2 */}
-          {step === 1 && (
-            <div className="space-y-4">
-              <h2 className="font-serif-luxury text-3xl text-[#252E17]">Delivery Address</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs uppercase tracking-widest text-[#6B645A] mb-1">House / Flat No. *</label>
-                  <input {...register('shipping_house_number')} className="w-full border border-[#EDE2D2] px-3.5 py-2.5 text-sm" />
-                  {errors.shipping_house_number && <p className="text-xs text-red-700 mt-1">{errors.shipping_house_number.message}</p>}
-                </div>
-                <div>
-                  <label className="block text-xs uppercase tracking-widest text-[#6B645A] mb-1">Landmark (Optional)</label>
-                  <input {...register('shipping_landmark')} className="w-full border border-[#EDE2D2] px-3.5 py-2.5 text-sm" />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs uppercase tracking-widest text-[#6B645A] mb-1">Street / Locality *</label>
-                <input {...register('shipping_street')} className="w-full border border-[#EDE2D2] px-3.5 py-2.5 text-sm" />
-                {errors.shipping_street && <p className="text-xs text-red-700 mt-1">{errors.shipping_street.message}</p>}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs uppercase tracking-widest text-[#6B645A] mb-1">City *</label>
-                  <input {...register('shipping_city')} className="w-full border border-[#EDE2D2] px-3.5 py-2.5 text-sm" placeholder="Bengaluru" />
-                  {errors.shipping_city && <p className="text-xs text-red-700 mt-1">{errors.shipping_city.message}</p>}
-                </div>
-                <div>
-                  <label className="block text-xs uppercase tracking-widest text-[#6B645A] mb-1">State *</label>
-                  <input {...register('shipping_state')} className="w-full border border-[#EDE2D2] px-3.5 py-2.5 text-sm" placeholder="Karnataka" />
-                  {errors.shipping_state && <p className="text-xs text-red-700 mt-1">{errors.shipping_state.message}</p>}
-                </div>
-                <div>
-                  <label className="block text-xs uppercase tracking-widest text-[#6B645A] mb-1">Pincode *</label>
-                  <input maxLength={6} {...register('shipping_pincode')} className="w-full border border-[#EDE2D2] px-3.5 py-2.5 text-sm" placeholder="560038" />
-                  {errors.shipping_pincode && <p className="text-xs text-red-700 mt-1">{errors.shipping_pincode.message}</p>}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Step 3 */}
-          {step === 2 && (
-            <div className="space-y-4">
-              <h2 className="font-serif-luxury text-3xl text-[#252E17]">Delivery Options</h2>
-              {serverPreview?.shipping_info ? (
-                <div className={`p-5 border ${serverPreview.shipping_info.serviceable ? 'border-[#39451F] bg-[#FAF6ED]' : 'border-red-300 bg-red-50'}`}>
-                  <div className="flex items-start gap-3">
-                    <MapPin className="w-5 h-5 text-[#39451F] shrink-0 mt-0.5" />
-                    <div>
-                      <p className="font-semibold text-sm text-[#252E17]">
-                        Pincode {pincode} — {serverPreview.shipping_info.serviceable ? 'Serviceable' : 'Not Serviceable'}
-                      </p>
-                      <p className="text-xs text-[#6B645A] mt-1">{serverPreview.shipping_info.message}</p>
-                      {serverPreview.shipping_info.serviceable && (
-                        <div className="mt-3 text-xs space-y-1 text-[#252E17]">
-                          <p>Shipping Zone: <strong>{serverPreview.shipping_info.zone_name}</strong></p>
-                          <p>Estimated Delivery: <strong>{serverPreview.shipping_info.estimated_delivery}</strong></p>
-                          <p>Shipping Charge: <strong>{parseFloat(serverPreview.shipping_charge) === 0 ? 'Complimentary' : formatINR(serverPreview.shipping_charge)}</strong></p>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-sm text-[#6B645A]">Validating delivery pincode...</p>
-              )}
-            </div>
-          )}
-
-          {/* Step 4 */}
-          {step === 3 && (
-            <div className="space-y-4">
-              <h2 className="font-serif-luxury text-3xl text-[#252E17]">Select Payment Method</h2>
-              <label className={`block p-5 border cursor-pointer ${paymentMethod === 'UPI_QR' ? 'border-[#39451F] bg-[#FAF6ED]' : 'border-[#EDE2D2]'}`}>
-                <div className="flex items-start gap-3">
-                  <input type="radio" value="UPI_QR" {...register('payment_method')} className="mt-1 accent-[#39451F]" />
-                  <div>
-                    <p className="font-semibold text-sm text-[#252E17] flex items-center gap-2">
-                      <Smartphone className="w-4 h-4 text-[#C6A46B]" /> UPI QR / UPI App Payment (Zero Fee)
-                    </p>
-                    <p className="text-xs text-[#6B645A] mt-1">
-                      Scan our official UPI QR code or open GPay / PhonePe / Paytm, then submit your 12-digit UTR for manual verification.
-                    </p>
-                  </div>
-                </div>
-              </label>
-
-              {codEnabled && (
-                <label
-                  className={`block p-5 border ${
-                    serverPreview?.shipping_info?.cod_available
-                      ? 'cursor-pointer ' + (paymentMethod === 'COD' ? 'border-[#39451F] bg-[#FAF6ED]' : 'border-[#EDE2D2]')
-                      : 'opacity-50 cursor-not-allowed border-[#EDE2D2]'
+            <div className="flex flex-wrap gap-2">
+              {STEP_LABELS.map((l, i) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => i < step && setStep(i)}
+                  className={`rounded-full px-4 py-2 text-xs font-medium tracking-wider border transition ${
+                    step === i
+                      ? 'bg-[#39451F] text-[#FAF6ED] border-[#39451F] shadow-xs'
+                      : step > i
+                      ? 'bg-white border-[#C6A46B] text-[#252E17] hover:bg-[#FAF6ED]'
+                      : 'bg-white/60 border-[#E8DFCE] text-[#929D79]'
                   }`}
                 >
-                  <div className="flex items-start gap-3">
-                    <input
-                      type="radio"
-                      value="COD"
-                      disabled={!serverPreview?.shipping_info?.cod_available}
-                      {...register('payment_method')}
-                      className="mt-1 accent-[#39451F]"
-                    />
-                    <div>
-                      <p className="font-semibold text-sm text-[#252E17] flex items-center gap-2">
-                        <Truck className="w-4 h-4 text-[#C6A46B]" /> Cash on Delivery (COD)
-                      </p>
-                      <p className="text-xs text-[#6B645A] mt-1">
-                        {serverPreview?.shipping_info?.cod_available
-                          ? `Available for your pincode (COD handling fee: ${formatINR(serverPreview.shipping_info.cod_charge)}).`
-                          : 'Unavailable for this pincode or order value.'}
-                      </p>
-                    </div>
-                  </div>
-                </label>
-              )}
+                  {l}
+                </button>
+              ))}
             </div>
-          )}
-
-          {/* Step 5 */}
-          {step === 4 && (
-            <div className="space-y-5">
-              <h2 className="font-serif-luxury text-3xl text-[#252E17]">Review & Place Order</h2>
-              <div className="p-4 bg-[#FAF6ED] border border-[#EDE2D2] text-xs space-y-1">
-                <p><strong>Recipient:</strong> {watch('customer_name')} ({watch('customer_phone')})</p>
-                <p><strong>Address:</strong> {watch('shipping_house_number')}, {watch('shipping_street')}, {watch('shipping_city')}, {watch('shipping_state')} - {pincode}</p>
-                <p><strong>Payment Method:</strong> {paymentMethod === 'UPI_QR' ? 'UPI QR / App (Manual Verification)' : 'Cash on Delivery'}</p>
-              </div>
-              <div>
-                <label className="block text-xs uppercase tracking-widest text-[#6B645A] mb-1">Delivery Instructions (Optional)</label>
-                <textarea rows={2} {...register('customer_notes')} className="w-full border border-[#EDE2D2] px-3 py-2 text-sm" />
-              </div>
-              <label className="flex items-start gap-2.5 text-xs text-[#29251F] cursor-pointer">
-                <input type="checkbox" {...register('terms_accepted')} className="mt-0.5 accent-[#39451F]" />
-                <span>
-                  I accept Mrida Living India’s{' '}
-                  <a href="/legal/terms-and-conditions" target="_blank" rel="noopener noreferrer" className="underline text-[#39451F]">Terms &amp; Conditions</a>,{' '}
-                  <a href="/legal/shipping-policy" target="_blank" rel="noopener noreferrer" className="underline text-[#39451F]">Shipping Policy</a>, and{' '}
-                  <a href="/legal/refund-and-return-policy" target="_blank" rel="noopener noreferrer" className="underline text-[#39451F]">Refund Policy</a>.
-                </span>
-              </label>
-              {errors.terms_accepted && <p className="text-xs text-red-700">{errors.terms_accepted.message}</p>}
-            </div>
-          )}
-
-          {/* Step Controls */}
-          <div className="pt-4 border-t border-[#EDE2D2] flex justify-between">
-            {step > 0 ? (
-              <button type="button" onClick={() => setStep((s) => s - 1)} className="px-5 py-3 border border-[#39451F] text-xs uppercase tracking-widest inline-flex items-center gap-1.5">
-                <ArrowLeft className="w-4 h-4" /> Back
-              </button>
-            ) : (
-              <Link to="/cart" className="px-5 py-3 border border-[#EDE2D2] text-xs uppercase tracking-widest">Return to Bag</Link>
-            )}
-
-            {step < 4 ? (
-              <button type="button" onClick={nextStep} className="btn-olive px-7 py-3 text-xs uppercase tracking-widest inline-flex items-center gap-1.5">
-                Continue <ArrowRight className="w-4 h-4" />
-              </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={submitting}
-                className="btn-olive px-8 py-3.5 text-xs uppercase tracking-[0.2em] inline-flex items-center gap-2 disabled:opacity-50"
-              >
-                <Lock className="w-4 h-4" /> {submitting ? 'Creating Order...' : 'Confirm & Place Order'}
-              </button>
-            )}
           </div>
         </div>
+      </section>
 
-        {/* Verified Summary Sidebar */}
-        <aside className="bg-white border border-[#C6A46B]/30 p-6 h-fit space-y-4">
-          <h3 className="font-serif-luxury text-2xl text-[#252E17] border-b border-[#EDE2D2] pb-3">Server-Verified Summary</h3>
-          <div className="space-y-2.5 max-h-60 overflow-y-auto">
-            {items.map((item) => (
-              <div key={item.localId} className="flex justify-between text-xs">
-                <span className="text-[#29251F] pr-2">{item.title} × {item.quantity}</span>
-                <span className="font-medium shrink-0">{formatINR((item.unit_price + (item.packaging_price || 0)) * item.quantity)}</span>
+      <div className="luxury-container py-10 sm:py-12">
+        <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+          <div className="lg:col-span-8 bg-white border border-[#E8DFCE] rounded-3xl p-6 sm:p-9 space-y-6 shadow-[0_16px_44px_rgba(37,46,23,0.05)]">
+            {(previewError || submitError) && (
+              <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-sm">
+                {submitError || previewError}
               </div>
-            ))}
-          </div>
+            )}
 
-          <div className="flex gap-2 pt-2 border-t border-[#EDE2D2]">
-            <input
-              type="text"
-              value={couponInput}
-              onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-              placeholder="Coupon code"
-              className="flex-1 border border-[#EDE2D2] px-2.5 py-1.5 text-xs uppercase"
-            />
-            <button
-              type="button"
-              onClick={() => refreshServerTotals(pincode, paymentMethod, couponInput)}
-              className="px-3 py-1.5 bg-[#EDE2D2] text-xs uppercase tracking-wider"
-            >
-              Apply
-            </button>
-          </div>
-          {serverPreview?.coupon_info?.message && (
-            <p className={`text-xs ${serverPreview.coupon_info.error ? 'text-red-700' : 'text-[#39451F]'}`}>
-              {serverPreview.coupon_info.message}
-            </p>
-          )}
+            <AnimatePresence mode="wait">
+              {/* Step 1 */}
+              {step === 0 && (
+                <motion.div
+                  key="step-0"
+                  initial={{ opacity: 0, x: 14 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -14 }}
+                  transition={{ duration: 0.25 }}
+                  className="space-y-4"
+                >
+                  <h2 className="font-serif-luxury text-3xl text-[#252E17]">Customer Information</h2>
+                  <div>
+                    <label className="block text-[11px] uppercase tracking-widest text-[#6B645A] mb-1.5">Full Name *</label>
+                    <input {...register('customer_name')} className={inputClass} placeholder="Aarav Sharma" />
+                    {errors.customer_name && <p className="text-xs text-red-700 mt-1">{errors.customer_name.message}</p>}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-[11px] uppercase tracking-widest text-[#6B645A] mb-1.5">Email Address *</label>
+                      <input type="email" {...register('customer_email')} className={inputClass} placeholder="name@example.com" />
+                      {errors.customer_email && <p className="text-xs text-red-700 mt-1">{errors.customer_email.message}</p>}
+                    </div>
+                    <div>
+                      <label className="block text-[11px] uppercase tracking-widest text-[#6B645A] mb-1.5">Mobile Number *</label>
+                      <input {...register('customer_phone')} className={inputClass} placeholder="9845012345" />
+                      {errors.customer_phone && <p className="text-xs text-red-700 mt-1">{errors.customer_phone.message}</p>}
+                    </div>
+                  </div>
+                </motion.div>
+              )}
 
-          {serverPreview && (
-            <div className="space-y-2 text-sm border-t border-[#EDE2D2] pt-3">
-              <div className="flex justify-between"><span className="text-[#6B645A]">Subtotal</span><span>{formatINR(serverPreview.subtotal)}</span></div>
-              {parseFloat(serverPreview.discount_amount) > 0 && (
-                <div className="flex justify-between text-[#39451F]"><span>Discount</span><span>-{formatINR(serverPreview.discount_amount)}</span></div>
+              {/* Step 2 */}
+              {step === 1 && (
+                <motion.div
+                  key="step-1"
+                  initial={{ opacity: 0, x: 14 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -14 }}
+                  transition={{ duration: 0.25 }}
+                  className="space-y-4"
+                >
+                  <h2 className="font-serif-luxury text-3xl text-[#252E17]">Delivery Address</h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-[11px] uppercase tracking-widest text-[#6B645A] mb-1.5">House / Flat No. *</label>
+                      <input {...register('shipping_house_number')} className={inputClass} />
+                      {errors.shipping_house_number && <p className="text-xs text-red-700 mt-1">{errors.shipping_house_number.message}</p>}
+                    </div>
+                    <div>
+                      <label className="block text-[11px] uppercase tracking-widest text-[#6B645A] mb-1.5">Landmark (Optional)</label>
+                      <input {...register('shipping_landmark')} className={inputClass} />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] uppercase tracking-widest text-[#6B645A] mb-1.5">Street / Locality *</label>
+                    <input {...register('shipping_street')} className={inputClass} />
+                    {errors.shipping_street && <p className="text-xs text-red-700 mt-1">{errors.shipping_street.message}</p>}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-[11px] uppercase tracking-widest text-[#6B645A] mb-1.5">City *</label>
+                      <input {...register('shipping_city')} className={inputClass} placeholder="Bengaluru" />
+                      {errors.shipping_city && <p className="text-xs text-red-700 mt-1">{errors.shipping_city.message}</p>}
+                    </div>
+                    <div>
+                      <label className="block text-[11px] uppercase tracking-widest text-[#6B645A] mb-1.5">State *</label>
+                      <input {...register('shipping_state')} className={inputClass} placeholder="Karnataka" />
+                      {errors.shipping_state && <p className="text-xs text-red-700 mt-1">{errors.shipping_state.message}</p>}
+                    </div>
+                    <div>
+                      <label className="block text-[11px] uppercase tracking-widest text-[#6B645A] mb-1.5">Pincode *</label>
+                      <input maxLength={6} {...register('shipping_pincode')} className={inputClass} placeholder="560038" />
+                      {errors.shipping_pincode && <p className="text-xs text-red-700 mt-1">{errors.shipping_pincode.message}</p>}
+                    </div>
+                  </div>
+                </motion.div>
               )}
-              <div className="flex justify-between">
-                <span className="text-[#6B645A]">Shipping</span>
-                <span>{parseFloat(serverPreview.shipping_charge) === 0 ? 'Complimentary' : formatINR(serverPreview.shipping_charge)}</span>
-              </div>
-              {parseFloat(serverPreview.cod_charge) > 0 && (
-                <div className="flex justify-between"><span className="text-[#6B645A]">COD Handling</span><span>{formatINR(serverPreview.cod_charge)}</span></div>
+
+              {/* Step 3 */}
+              {step === 2 && (
+                <motion.div
+                  key="step-2"
+                  initial={{ opacity: 0, x: 14 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -14 }}
+                  transition={{ duration: 0.25 }}
+                  className="space-y-4"
+                >
+                  <h2 className="font-serif-luxury text-3xl text-[#252E17]">Delivery Options</h2>
+                  {serverPreview?.shipping_info ? (
+                    <div
+                      className={`p-5 rounded-2xl border ${
+                        serverPreview.shipping_info.serviceable
+                          ? 'border-[#39451F]/40 bg-[#FAF6ED]'
+                          : 'border-red-300 bg-red-50'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-full bg-white border border-[#E8DFCE] flex items-center justify-center shrink-0">
+                          <MapPin className="w-5 h-5 text-[#39451F]" />
+                        </div>
+                        <div>
+                          <p className="font-semibold text-sm text-[#252E17]">
+                            Pincode {pincode} — {serverPreview.shipping_info.serviceable ? 'Serviceable' : 'Not Serviceable'}
+                          </p>
+                          <p className="text-xs text-[#6B645A] mt-1">{serverPreview.shipping_info.message}</p>
+                          {serverPreview.shipping_info.serviceable && (
+                            <div className="mt-3 text-xs space-y-1 text-[#252E17]">
+                              <p>Shipping Zone: <strong>{serverPreview.shipping_info.zone_name}</strong></p>
+                              <p>Estimated Delivery: <strong>{serverPreview.shipping_info.estimated_delivery}</strong></p>
+                              <p>
+                                Shipping Charge:{' '}
+                                <strong>
+                                  {parseFloat(serverPreview.shipping_charge) === 0
+                                    ? 'Complimentary'
+                                    : formatINR(serverPreview.shipping_charge)}
+                                </strong>
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-[#6B645A]">Validating delivery pincode...</p>
+                  )}
+                </motion.div>
               )}
-              {parseFloat(serverPreview.tax_amount) > 0 && (
-                <div className="flex justify-between"><span className="text-[#6B645A]">Tax</span><span>{formatINR(serverPreview.tax_amount)}</span></div>
+
+              {/* Step 4 */}
+              {step === 3 && (
+                <motion.div
+                  key="step-3"
+                  initial={{ opacity: 0, x: 14 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -14 }}
+                  transition={{ duration: 0.25 }}
+                  className="space-y-4"
+                >
+                  <h2 className="font-serif-luxury text-3xl text-[#252E17]">Select Payment Method</h2>
+                  <label
+                    className={`block p-5 rounded-2xl border cursor-pointer transition ${
+                      paymentMethod === 'UPI_QR'
+                        ? 'border-[#39451F] bg-[#FAF6ED] ring-1 ring-[#39451F]'
+                        : 'border-[#E8DFCE] hover:border-[#C6A46B]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <input type="radio" value="UPI_QR" {...register('payment_method')} className="mt-1 accent-[#39451F]" />
+                      <div>
+                        <p className="font-semibold text-sm text-[#252E17] flex items-center gap-2">
+                          <Smartphone className="w-4 h-4 text-[#C6A46B]" /> UPI QR / UPI App Payment (Zero Fee)
+                        </p>
+                        <p className="text-xs text-[#6B645A] mt-1 leading-relaxed">
+                          Scan our official UPI QR code or open GPay / PhonePe / Paytm, then submit your 12-digit UTR for manual verification.
+                        </p>
+                      </div>
+                    </div>
+                  </label>
+
+                  {codEnabled && (
+                    <label
+                      className={`block p-5 rounded-2xl border transition ${
+                        serverPreview?.shipping_info?.cod_available
+                          ? 'cursor-pointer ' +
+                            (paymentMethod === 'COD'
+                              ? 'border-[#39451F] bg-[#FAF6ED] ring-1 ring-[#39451F]'
+                              : 'border-[#E8DFCE] hover:border-[#C6A46B]')
+                          : 'opacity-50 cursor-not-allowed border-[#E8DFCE]'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <input
+                          type="radio"
+                          value="COD"
+                          disabled={!serverPreview?.shipping_info?.cod_available}
+                          {...register('payment_method')}
+                          className="mt-1 accent-[#39451F]"
+                        />
+                        <div>
+                          <p className="font-semibold text-sm text-[#252E17] flex items-center gap-2">
+                            <Truck className="w-4 h-4 text-[#C6A46B]" /> Cash on Delivery (COD)
+                          </p>
+                          <p className="text-xs text-[#6B645A] mt-1">
+                            {serverPreview?.shipping_info?.cod_available
+                              ? `Available for your pincode (COD handling fee: ${formatINR(serverPreview.shipping_info.cod_charge)}).`
+                              : 'Unavailable for this pincode or order value.'}
+                          </p>
+                        </div>
+                      </div>
+                    </label>
+                  )}
+                </motion.div>
               )}
-              <div className="flex justify-between text-lg font-semibold text-[#252E17] pt-2 border-t border-[#EDE2D2]">
-                <span>Total Payable</span>
-                <span>{formatINR(serverPreview.total_amount)}</span>
-              </div>
+
+              {/* Step 5 */}
+              {step === 4 && (
+                <motion.div
+                  key="step-4"
+                  initial={{ opacity: 0, x: 14 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -14 }}
+                  transition={{ duration: 0.25 }}
+                  className="space-y-5"
+                >
+                  <h2 className="font-serif-luxury text-3xl text-[#252E17]">Review & Place Order</h2>
+                  <div className="p-5 rounded-2xl bg-[#FAF6ED] border border-[#E8DFCE] text-xs space-y-1.5 text-[#252E17]">
+                    <p><strong>Recipient:</strong> {watch('customer_name')} ({watch('customer_phone')})</p>
+                    <p>
+                      <strong>Address:</strong> {watch('shipping_house_number')}, {watch('shipping_street')},{' '}
+                      {watch('shipping_city')}, {watch('shipping_state')} - {pincode}
+                    </p>
+                    <p>
+                      <strong>Payment Method:</strong>{' '}
+                      {paymentMethod === 'UPI_QR' ? 'UPI QR / App (Manual Verification)' : 'Cash on Delivery'}
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] uppercase tracking-widest text-[#6B645A] mb-1.5">
+                      Delivery Instructions (Optional)
+                    </label>
+                    <textarea rows={2} {...register('customer_notes')} className={inputClass} />
+                  </div>
+                  <label className="flex items-start gap-2.5 text-xs text-[#29251F] cursor-pointer p-3.5 rounded-2xl bg-[#FAF6ED]/60 border border-[#E8DFCE]">
+                    <input type="checkbox" {...register('terms_accepted')} className="mt-0.5 accent-[#39451F]" />
+                    <span>
+                      I accept Mrida Living India’s{' '}
+                      <a href="/legal/terms-and-conditions" target="_blank" rel="noopener noreferrer" className="underline text-[#39451F]">
+                        Terms &amp; Conditions
+                      </a>
+                      ,{' '}
+                      <a href="/legal/shipping-policy" target="_blank" rel="noopener noreferrer" className="underline text-[#39451F]">
+                        Shipping Policy
+                      </a>
+                      , and{' '}
+                      <a href="/legal/refund-and-return-policy" target="_blank" rel="noopener noreferrer" className="underline text-[#39451F]">
+                        Refund Policy
+                      </a>
+                      .
+                    </span>
+                  </label>
+                  {errors.terms_accepted && <p className="text-xs text-red-700">{errors.terms_accepted.message}</p>}
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Step Controls */}
+            <div className="pt-5 border-t border-[#EDE2D2] flex justify-between items-center gap-3">
+              {step > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setStep((s) => s - 1)}
+                  className="rounded-full px-5 py-3 border border-[#39451F] text-[#39451F] hover:bg-[#FAF6ED] text-xs font-medium uppercase tracking-widest inline-flex items-center gap-1.5 transition"
+                >
+                  <ArrowLeft className="w-4 h-4" /> Back
+                </button>
+              ) : (
+                <Link
+                  to="/cart"
+                  className="rounded-full px-5 py-3 border border-[#E8DFCE] text-[#6B645A] hover:border-[#39451F] hover:text-[#252E17] text-xs uppercase tracking-widest transition"
+                >
+                  Return to Bag
+                </Link>
+              )}
+
+              {step < 4 ? (
+                <motion.button
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.98 }}
+                  type="button"
+                  onClick={nextStep}
+                  className="btn-olive rounded-full px-7 py-3 text-xs font-medium uppercase tracking-widest inline-flex items-center gap-1.5 shadow-sm"
+                >
+                  Continue <ArrowRight className="w-4 h-4" />
+                </motion.button>
+              ) : (
+                <motion.button
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.98 }}
+                  type="submit"
+                  disabled={submitting}
+                  className="btn-olive rounded-full px-8 py-3.5 text-xs font-medium uppercase tracking-[0.18em] inline-flex items-center gap-2 shadow-md disabled:opacity-50"
+                >
+                  <Lock className="w-4 h-4" /> {submitting ? 'Creating Order...' : 'Confirm & Place Order'}
+                </motion.button>
+              )}
             </div>
-          )}
-
-          <div className="pt-3 border-t border-[#EDE2D2] flex items-center gap-2 text-[11px] text-[#6B645A]">
-            <ShieldCheck className="w-4 h-4 text-[#39451F] shrink-0" />
-            <span>Prices, stock & discounts are validated on our server. We never ask for UPI PINs or OTPs.</span>
           </div>
-        </aside>
-      </form>
+
+          {/* Verified Summary Sidebar */}
+          <aside className="lg:col-span-4 lg:sticky lg:top-28 bg-white border border-[#C6A46B]/40 rounded-3xl p-6 sm:p-7 h-fit space-y-4 shadow-[0_16px_42px_rgba(37,46,23,0.06)]">
+            <h3 className="font-serif-luxury text-2xl text-[#252E17] border-b border-[#EDE2D2] pb-3">Server-Verified Summary</h3>
+            <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+              {items.map((item) => (
+                <div key={item.localId} className="flex justify-between text-xs gap-2">
+                  <span className="text-[#29251F]">
+                    {item.title} × {item.quantity}
+                  </span>
+                  <span className="font-semibold text-[#252E17] shrink-0">
+                    {formatINR((item.unit_price + (item.packaging_price || 0)) * item.quantity)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex gap-2 pt-3 border-t border-[#EDE2D2]">
+              <input
+                type="text"
+                value={couponInput}
+                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                placeholder="Coupon code"
+                className="flex-1 rounded-full border border-[#E8DFCE] bg-[#FAF6ED]/60 px-3.5 py-2 text-xs uppercase focus:bg-white focus:outline-none focus:border-[#39451F]"
+              />
+              <button
+                type="button"
+                onClick={() => refreshServerTotals(pincode, paymentMethod, couponInput)}
+                className="rounded-full px-4 py-2 bg-[#EDE2D2] hover:bg-[#DFD0B8] text-[#252E17] text-xs font-medium uppercase tracking-wider transition"
+              >
+                Apply
+              </button>
+            </div>
+            {serverPreview?.coupon_info?.message && (
+              <p className={`text-xs ${serverPreview.coupon_info.error ? 'text-red-700' : 'text-[#39451F]'}`}>
+                {serverPreview.coupon_info.message}
+              </p>
+            )}
+
+            {serverPreview && (
+              <div className="space-y-2 text-sm border-t border-[#EDE2D2] pt-3.5">
+                <div className="flex justify-between">
+                  <span className="text-[#6B645A]">Subtotal</span>
+                  <span>{formatINR(serverPreview.subtotal)}</span>
+                </div>
+                {parseFloat(serverPreview.discount_amount) > 0 && (
+                  <div className="flex justify-between text-[#39451F]">
+                    <span>Discount</span>
+                    <span>-{formatINR(serverPreview.discount_amount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span className="text-[#6B645A]">Shipping</span>
+                  <span>
+                    {parseFloat(serverPreview.shipping_charge) === 0
+                      ? 'Complimentary'
+                      : formatINR(serverPreview.shipping_charge)}
+                  </span>
+                </div>
+                {parseFloat(serverPreview.cod_charge) > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-[#6B645A]">COD Handling</span>
+                    <span>{formatINR(serverPreview.cod_charge)}</span>
+                  </div>
+                )}
+                {parseFloat(serverPreview.tax_amount) > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-[#6B645A]">Tax</span>
+                    <span>{formatINR(serverPreview.tax_amount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between items-baseline text-lg font-semibold text-[#252E17] pt-3 border-t border-[#EDE2D2]">
+                  <span>Total Payable</span>
+                  <span className="font-serif-luxury text-2xl">{formatINR(serverPreview.total_amount)}</span>
+                </div>
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-[#EDE2D2] flex items-center gap-2 text-[11px] text-[#6B645A]">
+              <ShieldCheck className="w-4 h-4 text-[#39451F] shrink-0" />
+              <span>Prices, stock & discounts are validated on our server. We never ask for UPI PINs or OTPs.</span>
+            </div>
+          </aside>
+        </form>
+      </div>
     </div>
   )
 }
