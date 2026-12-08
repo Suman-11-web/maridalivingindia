@@ -204,17 +204,22 @@ test.describe('Mrida Living India — Full E2E Browser & Responsive Audit', () =
 
     // Redirects to Order Payment Page
     await expect(page).toHaveURL(/\/order\/MLI-.*\/payment\?token=/)
+    const orderNumber = await page.locator('h1').innerText()
+    expect(orderNumber).toMatch(/^MLI-/)
     await expect(page.getByText('Submit Payment Reference (UTR)')).toBeVisible()
 
     // Submit UTR
     await page.fill('input[placeholder*="432910485712"]', 'UTR887766554433')
     await page.click('button:has-text("Submit UTR for Verification")')
     await expect(page.getByText('Payment Under Manual Bank Verification')).toBeVisible()
+    await expect(page.getByText('UTR887766554433')).toBeVisible()
 
-    // Track Order link works
+    // Track Order link works and displays the same order reference & payment status
     await page.click('a:has-text("Track Order Status")')
     await expect(page).toHaveURL(/\/track-order/)
-    await expect(page.getByText('PAYMENT UNDER REVIEW')).toBeVisible()
+    await expect(page.getByTestId('track-order-number')).toHaveText(`Order ${orderNumber}`)
+    await expect(page.getByTestId('order-payment-status')).toBeVisible()
+    await expect(page.getByTestId('order-payment-status')).toHaveText('PAYMENT UNDER REVIEW')
   })
 
   test('4. Seven-step Build Your Own Hamper flow', async ({ page }) => {

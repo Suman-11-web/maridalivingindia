@@ -79,9 +79,11 @@ export function TrackOrderPage() {
         <div className="bg-white border border-[#C6A46B]/30 p-7 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#EDE2D2] pb-5">
             <div>
-              <p className="text-xs uppercase tracking-widest text-[#929D79]">Order {order.order_number}</p>
+              <p data-testid="track-order-number" className="text-xs uppercase tracking-widest text-[#929D79]">Order {order.order_number}</p>
               <h2 className="font-serif-luxury text-3xl text-[#252E17] mt-0.5">{order.fulfilment_status.replace(/_/g, ' ')}</h2>
-              <p className="text-xs text-[#6B645A] mt-1">Payment Status: <strong>{order.payment_status.replace(/_/g, ' ')}</strong></p>
+              <p className="text-xs text-[#6B645A] mt-1">
+                Payment Status: <strong data-testid="order-payment-status">{order.payment_status.replace(/_/g, ' ')}</strong>
+              </p>
             </div>
             <div className="flex flex-wrap gap-2">
               {order.payment_method === 'UPI_QR' && ['PAYMENT_PENDING', 'PAYMENT_REJECTED'].includes(order.payment_status) && (
