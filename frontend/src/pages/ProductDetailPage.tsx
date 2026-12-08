@@ -99,7 +99,8 @@ export function ProductDetailPage() {
     }
   }
 
-  const waNumber = (siteData?.settings?.whatsapp_number || '919845000000').replace(/\D/g, '')
+  const rawWa = (siteData?.settings?.whatsapp_number || '').replace(/\D/g, '')
+  const waNumber = rawWa && rawWa !== '919845000000' ? rawWa : '916360746618'
 
   return (
     <div className="luxury-container py-10">

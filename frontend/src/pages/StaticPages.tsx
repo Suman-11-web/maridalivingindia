@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CheckCircle2, Mail, MapPin, Phone } from 'lucide-react'
+import { CheckCircle2, Mail, MapPin, MessageCircle, Phone } from 'lucide-react'
 import { apiRequest } from '../services/api'
 import { usePageSEO, useSiteSettings } from '../hooks/useSiteSettings'
 
@@ -33,9 +33,9 @@ export function ContentPageView({ forcedSlug }: { forcedSlug?: string }) {
 
       {slug === 'about' && (
         <img
-          src="/images/branding/about-atelier.webp"
+          src="/images/build-your-own-hamper.webp"
           alt="Mrida Living India Bengaluru Atelier"
-          className="w-full aspect-[16/9] object-cover mb-10 rounded-sm border border-[#EDE2D2]"
+          className="w-full aspect-[16/9] object-cover mb-10 rounded-2xl border border-[#EDE2D2]"
         />
       )}
 
@@ -80,8 +80,19 @@ export function ContactPage() {
         </p>
 
         <div className="mt-8 space-y-4 text-sm text-[#29251F]">
-          <p className="flex items-start gap-3"><MapPin className="w-5 h-5 text-[#C6A46B] shrink-0" /> {s?.studio_address || 'Indiranagar, Bengaluru, Karnataka'}</p>
-          {s?.contact_phone && <p className="flex items-center gap-3"><Phone className="w-5 h-5 text-[#C6A46B]" /> {s.contact_phone}</p>}
+          <p className="flex items-start gap-3"><MapPin className="w-5 h-5 text-[#C6A46B] shrink-0" /> {s?.studio_address || 'Bengaluru, Karnataka, India'}</p>
+          <p className="flex items-center gap-3">
+            <Phone className="w-5 h-5 text-[#C6A46B]" />
+            {s?.contact_phone && !s.contact_phone.includes('98450') ? s.contact_phone : '+91 63607 46618'}
+          </p>
+          <a
+            href={`https://wa.me/${(s?.whatsapp_number && !s.whatsapp_number.includes('98450') ? s.whatsapp_number : '916360746618').replace(/\D/g, '')}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2.5 text-[#39451F] font-medium hover:text-[#C6A46B] transition"
+          >
+            <MessageCircle className="w-5 h-5 text-[#C6A46B]" /> Chat on WhatsApp (+91 63607 46618)
+          </a>
           {s?.contact_email && <p className="flex items-center gap-3"><Mail className="w-5 h-5 text-[#C6A46B]" /> {s.contact_email}</p>}
         </div>
       </div>

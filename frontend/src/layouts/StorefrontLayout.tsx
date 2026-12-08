@@ -1,13 +1,53 @@
-import { useState } from 'react'
-import { Link, Outlet, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Briefcase, Gift, Heart, Menu, MessageCircle, Phone, Search, ShoppingBag, Truck, X } from 'lucide-react'
+import {
+  ArrowRight,
+  Briefcase,
+  Compass,
+  Gift,
+  Heart,
+  Home,
+  Info,
+  Mail,
+  Menu,
+  MessageCircle,
+  PackageSearch,
+  Phone,
+  Search,
+  ShoppingBag,
+  Sparkles,
+  Store,
+  Truck,
+  X,
+} from 'lucide-react'
 import { LotusLogo } from '../components/LotusLogo'
 import { CartDrawer } from '../components/CartDrawer'
 import { ToastContainer } from '../components/ToastContainer'
 import { useCartStore } from '../stores/cartStore'
 import { useWishlistStore } from '../stores/wishlistStore'
 import { useSiteSettings } from '../hooks/useSiteSettings'
+
+const OFFICIAL_PHONE_DISPLAY = '+91 63607 46618'
+const OFFICIAL_WA_DIGITS = '916360746618'
+
+const NAV_LINKS = [
+  { label: 'Home', path: '/', icon: Home, subtitle: 'Curated Atelier' },
+  { label: 'Shop', path: '/shop', icon: Store, subtitle: 'All Hampers & Gifts' },
+  { label: 'Build Your Hamper', path: '/build-your-hamper', icon: Sparkles, subtitle: '7-Step Bespoke Studio' },
+  { label: 'Wedding & Occasions', path: '/wedding-gifting', icon: Gift, subtitle: 'Trousseau & Favours' },
+  { label: 'Corporate Gifting', path: '/corporate-gifting', icon: Briefcase, subtitle: 'Bespoke Bulk Orders' },
+  { label: 'About Us', path: '/about', icon: Info, subtitle: 'Our Craft & Story' },
+  { label: 'Contact', path: '/contact', icon: Mail, subtitle: 'Bengaluru Concierge' },
+]
+
+const QUICK_COLLECTIONS = [
+  { label: 'Wedding', path: '/category/wedding-hampers' },
+  { label: 'Bridesmaid', path: '/category/bridesmaid-hampers' },
+  { label: 'Corporate', path: '/category/corporate-gifting' },
+  { label: 'Candles', path: '/category/candle-collections' },
+  { label: 'Return Gifts', path: '/category/return-gifts' },
+]
 
 export function StorefrontLayout() {
   const { data } = useSiteSettings()
@@ -18,17 +58,20 @@ export function StorefrontLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
+  const [scrolled, setScrolled] = useState(false)
   const navigate = useNavigate()
+  const location = useLocation()
 
-  const navLinks = [
-    { label: 'Home', path: '/' },
-    { label: 'Corporate Gifting', path: '/corporate-gifting' },
-    { label: 'Wedding & Occasions', path: '/wedding-gifting' },
-    { label: 'Build Your Hamper', path: '/build-your-hamper' },
-    { label: 'Shop', path: '/shop' },
-    { label: 'About Us', path: '/about' },
-    { label: 'Contact', path: '/contact' },
-  ]
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 18)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
+  useEffect(() => {
+    setMobileOpen(false)
+  }, [location.pathname])
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
@@ -49,115 +92,181 @@ export function StorefrontLayout() {
     )
   }
 
-  const waNumber = (settings?.whatsapp_number || '919845000000').replace(/\D/g, '')
+  const rawWa = (settings?.whatsapp_number || '').replace(/\D/g, '')
+  const waNumber = rawWa && rawWa !== '919845000000' ? rawWa : OFFICIAL_WA_DIGITS
+  const displayPhone =
+    settings?.contact_phone && !settings.contact_phone.includes('98450')
+      ? settings.contact_phone
+      : OFFICIAL_PHONE_DISPLAY
+
+  const isActivePath = (path: string) => {
+    if (path === '/') return location.pathname === '/'
+    return location.pathname === path || location.pathname.startsWith(`${path}/`)
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF6ED] text-[#29251F]">
-      {/* Reference-Matched Top Utility Announcement Strip */}
+      {/* Luxury Top Utility Announcement Strip */}
       {settings?.announcement_bar_enabled !== false && (
-        <div style={{ backgroundColor: 'var(--color-olive)', color: 'var(--color-ivory)' }} className="text-[11px] py-2 px-4">
+        <div
+          style={{ backgroundColor: 'var(--color-olive)', color: 'var(--color-ivory)' }}
+          className="text-[11px] py-2 px-4 border-b border-[#C6A46B]/20"
+        >
           <div className="luxury-container flex flex-wrap items-center justify-center md:justify-between gap-x-6 gap-y-1">
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5 tracking-wide">
               <Truck className="w-3.5 h-3.5 text-[#C6A46B]" /> Free Shipping on Orders Above ₹1,499
             </span>
-            <span className="hidden sm:inline-flex items-center gap-1.5">
-              <Gift className="w-3.5 h-3.5 text-[#C6A46B]" /> Customised Hampers
+            <span className="hidden sm:inline-flex items-center gap-1.5 tracking-wide">
+              <Gift className="w-3.5 h-3.5 text-[#C6A46B]" /> Customised Luxury Hampers
             </span>
-            <span className="hidden md:inline-flex items-center gap-1.5">
-              <Briefcase className="w-3.5 h-3.5 text-[#C6A46B]" /> Corporate & Bulk Orders
+            <span className="hidden md:inline-flex items-center gap-1.5 tracking-wide">
+              <Briefcase className="w-3.5 h-3.5 text-[#C6A46B]" /> Corporate &amp; Bulk Orders
             </span>
-            {settings?.contact_phone && (
-              <span className="hidden lg:inline-flex items-center gap-1.5">
-                <Phone className="w-3.5 h-3.5 text-[#C6A46B]" /> {settings.contact_phone}
-              </span>
-            )}
+            <a
+              href={`https://wa.me/${waNumber}?text=${encodeURIComponent('Hello Mrida Living India, I would love to enquire about your gift hampers.')}`}
+              target="_blank"
+              rel="noreferrer"
+              className="hidden lg:inline-flex items-center gap-1.5 hover:text-[#E6D0A2] transition"
+            >
+              <Phone className="w-3.5 h-3.5 text-[#C6A46B]" /> {displayPhone}
+            </a>
           </div>
         </div>
       )}
 
-      {/* Luminous Warm Ivory Sticky Navigation */}
-      <header className="sticky top-0 z-40 bg-[#FAF6ED]/95 backdrop-blur-md border-b border-[#E8DFCE]">
+      {/* Glassmorphic Animated Sticky Navigation */}
+      <header
+        className={`sticky top-0 z-40 transition-all duration-300 ${
+          scrolled
+            ? 'bg-[#FAF6ED]/92 backdrop-blur-xl shadow-[0_10px_30px_-18px_rgba(37,46,23,0.28)] border-b border-[#D9C7A7]/60'
+            : 'bg-[#FAF6ED]/95 backdrop-blur-md border-b border-[#E8DFCE]'
+        }`}
+      >
         <div className="luxury-container h-20 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <button
+            <motion.button
+              whileTap={{ scale: 0.92 }}
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-[#252E17]"
+              className="lg:hidden w-10 h-10 rounded-full border border-[#E2D6C1] bg-white/80 flex items-center justify-center text-[#252E17] hover:border-[#C6A46B] hover:text-[#39451F] transition shadow-2xs"
               aria-label="Open menu"
             >
-              <Menu className="w-6 h-6" />
-            </button>
-            <Link to="/" aria-label="Mrida Living India Home">
+              <Menu className="w-5 h-5" />
+            </motion.button>
+            <Link to="/" aria-label="Mrida Living India Home" className="shrink-0">
               <LotusLogo />
             </Link>
           </div>
 
-          <nav className="hidden lg:flex items-center gap-6" aria-label="Main navigation">
-            {navLinks.map((link) => (
-              <Link
-                key={link.path}
-                to={link.path}
-                className="text-[13px] font-medium text-[#29251F] hover:text-[#39451F] transition relative py-1 after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-0 after:h-[1.5px] after:bg-[#C6A46B] hover:after:w-full after:transition-all"
-              >
-                {link.label}
-              </Link>
-            ))}
+          {/* Premium Animated Desktop Pill Navigation */}
+          <nav
+            className="hidden lg:flex items-center gap-1 bg-white/75 backdrop-blur-md px-2 py-1.5 rounded-full border border-[#E6D9C2] shadow-[0_4px_20px_-14px_rgba(37,46,23,0.22)]"
+            aria-label="Main navigation"
+          >
+            {NAV_LINKS.map((link) => {
+              const active = isActivePath(link.path)
+              return (
+                <Link
+                  key={link.path}
+                  to={link.path}
+                  className={`relative px-3.5 py-2 rounded-full text-[12.5px] font-medium tracking-[0.02em] transition-colors duration-200 ${
+                    active ? 'text-[#FAF6ED]' : 'text-[#2E2922] hover:text-[#39451F]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="desktop-nav-active-pill"
+                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-[#39451F] shadow-sm"
+                    />
+                  )}
+                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                    {link.path === '/build-your-hamper' && (
+                      <Sparkles className={`w-3.5 h-3.5 ${active ? 'text-[#E6D0A2]' : 'text-[#C6A46B]'}`} />
+                    )}
+                    {link.label}
+                  </span>
+                </Link>
+              )
+            })}
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            <button
+          {/* Action Icons */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <motion.button
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.94 }}
               onClick={() => setSearchOpen((v) => !v)}
-              className="p-2 text-[#29251F] hover:text-[#39451F]"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-[#29251F] hover:bg-[#EDE2D2]/60 hover:text-[#39451F] transition"
               aria-label="Search products"
             >
-              <Search className="w-5 h-5" />
-            </button>
-            <Link
-              to="/shop?wishlist=true"
-              className="relative p-2 text-[#29251F] hover:text-[#39451F]"
-              aria-label="Wishlist"
-            >
-              <Heart className="w-5 h-5" />
-              {wishlistCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#C6A46B] text-[#252E17] text-[10px] font-semibold flex items-center justify-center">
-                  {wishlistCount}
-                </span>
-              )}
-            </Link>
-            <button
+              <Search className="w-[18px] h-[18px]" />
+            </motion.button>
+            <motion.div whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.94 }}>
+              <Link
+                to="/shop?wishlist=true"
+                className="relative w-9 h-9 rounded-full flex items-center justify-center text-[#29251F] hover:bg-[#EDE2D2]/60 hover:text-[#39451F] transition"
+                aria-label="Wishlist"
+              >
+                <Heart className="w-[18px] h-[18px]" />
+                {wishlistCount > 0 && (
+                  <motion.span
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#C6A46B] text-[#252E17] text-[10px] font-semibold flex items-center justify-center shadow-xs"
+                  >
+                    {wishlistCount}
+                  </motion.span>
+                )}
+              </Link>
+            </motion.div>
+            <motion.button
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.94 }}
               onClick={openDrawer}
-              className="relative p-2 text-[#29251F] hover:text-[#39451F]"
+              className="relative w-9 h-9 rounded-full flex items-center justify-center text-[#29251F] hover:bg-[#EDE2D2]/60 hover:text-[#39451F] transition"
               aria-label="Open shopping bag"
             >
-              <ShoppingBag className="w-5 h-5" />
+              <ShoppingBag className="w-[18px] h-[18px]" />
               {cartCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#39451F] text-[#FAF6ED] text-[10px] font-semibold flex items-center justify-center">
+                <motion.span
+                  key={cartCount}
+                  initial={{ scale: 0.5 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 20 }}
+                  className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#39451F] text-[#FAF6ED] text-[10px] font-semibold flex items-center justify-center shadow-xs"
+                >
                   {cartCount}
-                </span>
+                </motion.span>
               )}
-            </button>
+            </motion.button>
           </div>
         </div>
 
+        {/* Animated Search Bar Dropdown */}
         <AnimatePresence>
           {searchOpen && (
             <motion.form
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.25 }}
               onSubmit={handleSearch}
-              className="border-t border-[#E8DFCE] bg-white overflow-hidden"
+              className="border-t border-[#E8DFCE] bg-white/95 backdrop-blur-md overflow-hidden"
             >
-              <div className="luxury-container py-3 flex items-center gap-3">
+              <div className="luxury-container py-3.5 flex items-center gap-3">
                 <Search className="w-4 h-4 text-[#929D79]" />
                 <input
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search wedding hampers, bridesmaid boxes, scented candles, corporate gifts..."
+                  placeholder="Search wedding hampers, bridesmaid boxes, scented candles, return gifts..."
                   className="flex-1 bg-transparent text-sm focus:outline-none"
                   autoFocus
                 />
-                <button type="submit" className="rounded-full bg-[#39451F] text-[#FAF6ED] px-5 py-1.5 text-xs font-medium">
+                <button
+                  type="submit"
+                  className="rounded-full bg-[#39451F] hover:bg-[#252E17] text-[#FAF6ED] px-5 py-1.5 text-xs font-medium transition"
+                >
                   Search
                 </button>
                 <button type="button" onClick={() => setSearchOpen(false)} className="p-1 text-[#6B645A]">
@@ -169,7 +278,7 @@ export function StorefrontLayout() {
         </AnimatePresence>
       </header>
 
-      {/* Mobile Navigation Drawer */}
+      {/* Ultra-Premium Animated Mobile Navigation Drawer */}
       <AnimatePresence>
         {mobileOpen && (
           <>
@@ -177,38 +286,130 @@ export function StorefrontLayout() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
+              transition={{ duration: 0.25 }}
               onClick={() => setMobileOpen(false)}
-              className="fixed inset-0 bg-black/45 z-50 lg:hidden"
+              className="fixed inset-0 bg-[#1B2210]/55 backdrop-blur-[3px] z-50 lg:hidden"
             />
-            <motion.div
+            <motion.aside
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 280 }}
-              className="fixed left-0 top-0 bottom-0 w-80 max-w-[85vw] bg-[#FAF6ED] z-50 p-6 flex flex-col lg:hidden"
+              transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+              className="fixed left-0 top-0 bottom-0 w-[330px] max-w-[88vw] bg-[#FAF6ED] z-50 flex flex-col lg:hidden shadow-2xl border-r border-[#C6A46B]/30 overflow-hidden"
             >
-              <div className="flex items-center justify-between pb-5 border-b border-[#E8DFCE]">
-                <LotusLogo />
-                <button onClick={() => setMobileOpen(false)} aria-label="Close menu">
-                  <X className="w-5 h-5" />
-                </button>
+              {/* Luxury Dark Olive Drawer Header */}
+              <div className="bg-[#252E17] text-[#FAF6ED] px-6 py-5 flex items-center justify-between border-b border-[#C6A46B]/30">
+                <div>
+                  <LotusLogo light />
+                  <p className="text-[10px] tracking-[0.22em] uppercase text-[#C6A46B] mt-2">
+                    Your Vision, Beautifully Curated
+                  </p>
+                </div>
+                <motion.button
+                  whileTap={{ scale: 0.9 }}
+                  onClick={() => setMobileOpen(false)}
+                  aria-label="Close menu"
+                  className="w-9 h-9 rounded-full border border-[#C6A46B]/40 bg-white/5 flex items-center justify-center text-[#FAF6ED] hover:bg-[#C6A46B] hover:text-[#252E17] transition"
+                >
+                  <X className="w-4 h-4" />
+                </motion.button>
               </div>
-              <nav className="mt-6 flex flex-col gap-3.5">
-                {navLinks.map((l) => (
-                  <Link
-                    key={l.path}
-                    to={l.path}
-                    onClick={() => setMobileOpen(false)}
-                    className="font-serif-luxury text-2xl text-[#252E17] hover:text-[#C6A46B]"
-                  >
-                    {l.label}
-                  </Link>
-                ))}
-                <Link to="/track-order" onClick={() => setMobileOpen(false)} className="text-xs uppercase tracking-widest text-[#39451F] pt-4 border-t border-[#E8DFCE]">
-                  Track Your Order
+
+              {/* Scrollable Editorial Navigation Links */}
+              <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+                <nav className="space-y-1.5" aria-label="Mobile navigation">
+                  {NAV_LINKS.map((link, idx) => {
+                    const active = isActivePath(link.path)
+                    const Icon = link.icon
+                    return (
+                      <motion.div
+                        key={link.path}
+                        initial={{ opacity: 0, x: -18 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.05 + idx * 0.04, duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                      >
+                        <Link
+                          to={link.path}
+                          onClick={() => setMobileOpen(false)}
+                          className={`group flex items-center justify-between px-3.5 py-3 rounded-xl transition-all duration-200 ${
+                            active
+                              ? 'bg-[#39451F] text-[#FAF6ED] shadow-sm'
+                              : 'bg-white/70 hover:bg-white text-[#252E17] border border-transparent hover:border-[#E2D6C1]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <span
+                              className={`w-8 h-8 rounded-lg flex items-center justify-center transition ${
+                                active
+                                  ? 'bg-[#C6A46B]/20 text-[#E6D0A2]'
+                                  : 'bg-[#F3ECE0] text-[#39451F] group-hover:bg-[#39451F] group-hover:text-[#FAF6ED]'
+                              }`}
+                            >
+                              <Icon className="w-4 h-4" />
+                            </span>
+                            <div>
+                              <p className="font-serif-luxury text-[19px] leading-tight font-medium">
+                                {link.label}
+                              </p>
+                              <p
+                                className={`text-[10.5px] tracking-wide ${
+                                  active ? 'text-[#EDE2D2]/80' : 'text-[#8B8175]'
+                                }`}
+                              >
+                                {link.subtitle}
+                              </p>
+                            </div>
+                          </div>
+                          <ArrowRight
+                            className={`w-4 h-4 transition-transform duration-200 group-hover:translate-x-1 ${
+                              active ? 'text-[#E6D0A2]' : 'text-[#C6A46B]'
+                            }`}
+                          />
+                        </Link>
+                      </motion.div>
+                    )
+                  })}
+                </nav>
+
+                {/* Quick Collection Pills */}
+                <div className="pt-4 border-t border-[#E8DFCE]">
+                  <p className="text-[10px] uppercase tracking-[0.22em] text-[#8B8175] font-semibold mb-2.5 flex items-center gap-1.5">
+                    <Compass className="w-3.5 h-3.5 text-[#C6A46B]" /> Quick Collections
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_COLLECTIONS.map((col) => (
+                      <Link
+                        key={col.path}
+                        to={col.path}
+                        onClick={() => setMobileOpen(false)}
+                        className="px-3 py-1.5 rounded-full bg-white border border-[#E2D6C1] text-[11px] font-medium text-[#252E17] hover:border-[#39451F] hover:bg-[#39451F] hover:text-[#FAF6ED] transition"
+                      >
+                        {col.label}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Drawer Concierge Footer */}
+              <div className="p-4 bg-[#F3ECE0] border-t border-[#E2D6C1] space-y-2.5">
+                <Link
+                  to="/track-order"
+                  onClick={() => setMobileOpen(false)}
+                  className="w-full py-2.5 px-4 rounded-xl bg-white border border-[#E2D6C1] text-xs font-semibold uppercase tracking-widest text-[#252E17] flex items-center justify-center gap-2 hover:border-[#39451F] transition"
+                >
+                  <PackageSearch className="w-4 h-4 text-[#C6A46B]" /> Track Your Order
                 </Link>
-              </nav>
-            </motion.div>
+                <a
+                  href={`https://wa.me/${waNumber}?text=${encodeURIComponent('Hello Mrida Living India, I would love to enquire about custom gift hampers.')}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#39451F] hover:bg-[#252E17] text-[#FAF6ED] text-xs font-medium flex items-center justify-center gap-2 shadow-xs transition"
+                >
+                  <MessageCircle className="w-4 h-4 text-[#E6D0A2]" /> WhatsApp Concierge · {displayPhone}
+                </a>
+              </div>
+            </motion.aside>
           </>
         )}
       </AnimatePresence>
@@ -217,7 +418,7 @@ export function StorefrontLayout() {
         <Outlet />
       </main>
 
-      {/* Luxury Footer */}
+      {/* Luxury Footer (Public Only — No Admin Link) */}
       <footer style={{ backgroundColor: 'var(--color-forest)', color: 'var(--color-ivory)' }} className="mt-20">
         <div className="luxury-container py-16 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
           <div>
@@ -234,46 +435,66 @@ export function StorefrontLayout() {
           <div>
             <h3 className="font-serif-luxury text-xl text-[#C6A46B] mb-4">Collections</h3>
             <ul className="space-y-2.5 text-sm text-[#EDE2D2]/85">
-              <li><Link to="/category/wedding-hampers" className="hover:text-[#C6A46B]">Wedding Hampers</Link></li>
-              <li><Link to="/category/bridesmaid-hampers" className="hover:text-[#C6A46B]">Bridesmaid Hampers</Link></li>
-              <li><Link to="/category/corporate-gifting" className="hover:text-[#C6A46B]">Corporate Gifting</Link></li>
-              <li><Link to="/category/candle-collections" className="hover:text-[#C6A46B]">Candle Collections</Link></li>
-              <li><Link to="/category/return-gifts" className="hover:text-[#C6A46B]">Return Gifts</Link></li>
-              <li><Link to="/category/festive-hampers" className="hover:text-[#C6A46B]">Festive Hampers</Link></li>
-              <li><Link to="/build-your-hamper" className="hover:text-[#C6A46B]">Build Your Own Hamper</Link></li>
+              <li><Link to="/category/wedding-hampers" className="hover:text-[#C6A46B] transition">Wedding Hampers</Link></li>
+              <li><Link to="/category/bridesmaid-hampers" className="hover:text-[#C6A46B] transition">Bridesmaid Hampers</Link></li>
+              <li><Link to="/category/corporate-gifting" className="hover:text-[#C6A46B] transition">Corporate Gifting</Link></li>
+              <li><Link to="/category/candle-collections" className="hover:text-[#C6A46B] transition">Candle Collections</Link></li>
+              <li><Link to="/category/return-gifts" className="hover:text-[#C6A46B] transition">Return Gifts</Link></li>
+              <li><Link to="/category/festive-hampers" className="hover:text-[#C6A46B] transition">Festive Hampers</Link></li>
+              <li><Link to="/build-your-hamper" className="hover:text-[#C6A46B] transition">Build Your Own Hamper</Link></li>
             </ul>
           </div>
 
           <div>
-            <h3 className="font-serif-luxury text-xl text-[#C6A46B] mb-4">Concierge & Policies</h3>
+            <h3 className="font-serif-luxury text-xl text-[#C6A46B] mb-4">Concierge &amp; Policies</h3>
             <ul className="space-y-2.5 text-sm text-[#EDE2D2]/85">
-              <li><Link to="/track-order" className="hover:text-[#C6A46B]">Track Your Order</Link></li>
-              <li><Link to="/wedding-gifting" className="hover:text-[#C6A46B]">Wedding Bulk Enquiries</Link></li>
-              <li><Link to="/corporate-gifting" className="hover:text-[#C6A46B]">Corporate Bulk Enquiries</Link></li>
-              <li><Link to="/faq" className="hover:text-[#C6A46B]">FAQs</Link></li>
-              <li><Link to="/legal/shipping-policy" className="hover:text-[#C6A46B]">Shipping Policy</Link></li>
-              <li><Link to="/legal/cancellation-policy" className="hover:text-[#C6A46B]">Cancellation Policy</Link></li>
-              <li><Link to="/legal/refund-and-return-policy" className="hover:text-[#C6A46B]">Refund & Return Policy</Link></li>
-              <li><Link to="/legal/privacy-policy" className="hover:text-[#C6A46B]">Privacy Policy</Link></li>
-              <li><Link to="/legal/terms-and-conditions" className="hover:text-[#C6A46B]">Terms & Conditions</Link></li>
+              <li><Link to="/track-order" className="hover:text-[#C6A46B] transition">Track Your Order</Link></li>
+              <li><Link to="/wedding-gifting" className="hover:text-[#C6A46B] transition">Wedding Bulk Enquiries</Link></li>
+              <li><Link to="/corporate-gifting" className="hover:text-[#C6A46B] transition">Corporate Bulk Enquiries</Link></li>
+              <li><Link to="/faq" className="hover:text-[#C6A46B] transition">FAQs</Link></li>
+              <li><Link to="/legal/shipping-policy" className="hover:text-[#C6A46B] transition">Shipping Policy</Link></li>
+              <li><Link to="/legal/cancellation-policy" className="hover:text-[#C6A46B] transition">Cancellation Policy</Link></li>
+              <li><Link to="/legal/refund-and-return-policy" className="hover:text-[#C6A46B] transition">Refund &amp; Return Policy</Link></li>
+              <li><Link to="/legal/privacy-policy" className="hover:text-[#C6A46B] transition">Privacy Policy</Link></li>
+              <li><Link to="/legal/terms-and-conditions" className="hover:text-[#C6A46B] transition">Terms &amp; Conditions</Link></li>
             </ul>
           </div>
 
           <div>
             <h3 className="font-serif-luxury text-xl text-[#C6A46B] mb-4">Bengaluru Atelier</h3>
             <p className="text-sm text-[#EDE2D2]/80 leading-relaxed">
-              {settings?.studio_address || 'Indiranagar, Bengaluru, Karnataka, India'}
+              {settings?.studio_address || 'Bengaluru, Karnataka, India'}
             </p>
-            {settings?.contact_phone && <p className="mt-2 text-sm text-[#EDE2D2]">Phone: {settings.contact_phone}</p>}
-            {settings?.contact_email && <p className="mt-1 text-sm text-[#EDE2D2]">Email: {settings.contact_email}</p>}
-            <p className="mt-2 text-xs text-[#929D79]">{settings?.business_hours}</p>
-            <div className="mt-5 flex items-center gap-3">
-              <Link to="/contact" className="rounded-full border border-[#C6A46B] text-[#FAF6ED] hover:bg-[#C6A46B] hover:text-[#252E17] px-5 py-2 text-xs tracking-wider uppercase transition">
+            <p className="mt-2.5 text-sm text-[#EDE2D2]">
+              WhatsApp &amp; Phone:{' '}
+              <a
+                href={`https://wa.me/${waNumber}`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[#E6D0A2] hover:underline"
+              >
+                {displayPhone}
+              </a>
+            </p>
+            {settings?.contact_email && (
+              <p className="mt-1 text-sm text-[#EDE2D2]">Email: {settings.contact_email}</p>
+            )}
+            <p className="mt-2 text-xs text-[#929D79]">{settings?.business_hours || 'Mon – Sat · 10:00 AM – 7:00 PM IST'}</p>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Link
+                to="/contact"
+                className="rounded-full border border-[#C6A46B] text-[#FAF6ED] hover:bg-[#C6A46B] hover:text-[#252E17] px-5 py-2 text-xs tracking-wider uppercase transition"
+              >
                 Get in Touch
               </Link>
-              <Link to="/admin/login" className="text-[11px] text-[#929D79] hover:text-[#FAF6ED] underline">
-                Admin Studio
-              </Link>
+              <a
+                href={`https://wa.me/${waNumber}?text=${encodeURIComponent('Hello Mrida Living India, I would love to enquire about luxury gift hampers.')}`}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-full bg-[#39451F] border border-[#C6A46B]/50 text-[#FAF6ED] hover:bg-[#C6A46B] hover:text-[#252E17] px-4 py-2 text-xs tracking-wider uppercase inline-flex items-center gap-1.5 transition"
+              >
+                <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+              </a>
             </div>
           </div>
         </div>
@@ -282,15 +503,18 @@ export function StorefrontLayout() {
         </div>
       </footer>
 
-      <a
+      {/* Floating WhatsApp Concierge Button with Subtle Pulse */}
+      <motion.a
+        whileHover={{ scale: 1.08 }}
+        whileTap={{ scale: 0.94 }}
         href={`https://wa.me/${waNumber}?text=${encodeURIComponent('Hello Mrida Living India, I would love to enquire about luxury gift hampers.')}`}
         target="_blank"
         rel="noreferrer"
         aria-label="Chat on WhatsApp"
-        className="fixed bottom-6 right-6 z-40 w-13 h-13 rounded-full bg-[#39451F] text-[#FAF6ED] border border-[#C6A46B] shadow-lg flex items-center justify-center hover:bg-[#252E17] transition hover:scale-105"
+        className="fixed bottom-6 right-6 z-40 w-13 h-13 rounded-full bg-[#39451F] text-[#FAF6ED] border border-[#C6A46B] shadow-xl flex items-center justify-center hover:bg-[#252E17] transition"
       >
         <MessageCircle className="w-6 h-6" />
-      </a>
+      </motion.a>
 
       <ToastContainer />
       <CartDrawer />
