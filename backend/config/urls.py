@@ -5,8 +5,10 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 
+from apps.accounts.permissions import IsAdminStaff
 from apps.accounts.views import (
     AdminCSRFTokenView,
+    AdminChangePasswordView,
     AdminLoginView,
     AdminLogoutView,
     AdminMeView,
@@ -121,8 +123,8 @@ def health_check_view(request):
 
 api_v1_patterns = [
     path("health/", health_check_view, name="health-check"),
-    path("schema/", SpectacularAPIView.as_view(), name="schema"),
-    path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+    path("schema/", SpectacularAPIView.as_view(permission_classes=[IsAdminStaff]), name="schema"),
+    path("docs/", SpectacularSwaggerView.as_view(url_name="schema", permission_classes=[IsAdminStaff]), name="swagger-ui"),
 
     path("products/", PublicProductListView.as_view(), name="public-product-list"),
     path("products/<slug:slug>/", PublicProductDetailView.as_view(), name="public-product-detail"),
@@ -151,6 +153,7 @@ api_v1_patterns = [
     path("admin/auth/login/", AdminLoginView.as_view(), name="admin-auth-login"),
     path("admin/auth/logout/", AdminLogoutView.as_view(), name="admin-auth-logout"),
     path("admin/auth/me/", AdminMeView.as_view(), name="admin-auth-me"),
+    path("admin/auth/change-password/", AdminChangePasswordView.as_view(), name="admin-auth-change-password"),
     path("admin/dashboard/", AdminDashboardOverviewView.as_view(), name="admin-dashboard"),
     path("admin/inventory/", AdminInventoryView.as_view(), name="admin-inventory"),
     path("admin/payments/submissions/<int:submission_id>/screenshot/", AdminPrivateScreenshotView.as_view(), name="admin-private-screenshot"),
@@ -167,10 +170,13 @@ api_v1_patterns = [
     path("admin/", include(admin_router.urls)),
 ]
 
+from django.urls import re_path
+from django.views.static import serve
+
 urlpatterns = [
     path("django-admin/", admin.site.urls),
     path("api/v1/", include(api_v1_patterns)),
+    # Public uploaded media (product photography, banners, QR images).
+    # Private uploads (payment screenshots, shipping labels) live in PRIVATE_MEDIA_ROOT and are NEVER mounted here.
+    re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
 ]
-
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

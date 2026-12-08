@@ -23,7 +23,8 @@ from apps.catalogue.serializers import (
     ProductListSerializer,
     ProductVariantSerializer,
 )
-from apps.core_utils import sanitize_csv_cell
+from django.core.exceptions import ValidationError as DjangoValidationError
+from apps.core_utils import optimize_and_strip_image, sanitize_csv_cell
 from apps.inventory.models import InventoryMovement
 from apps.inventory.services import release_expired_reservations
 
@@ -297,12 +298,27 @@ class AdminProductViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="images", parser_classes=[MultiPartParser, FormParser])
     def upload_image(self, request, pk=None):
         product = self.get_object()
-        ser = ProductImageSerializer(data=request.data, context={"request": request})
-        ser.is_valid(raise_exception=True)
-        if ser.validated_data.get("is_featured"):
+        raw_file = request.FILES.get("image")
+        if not raw_file:
+            return Response({"message": "Please select an image file to upload."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            clean_image = optimize_and_strip_image(raw_file)
+        except DjangoValidationError as exc:
+            msg = exc.messages[0] if getattr(exc, "messages", None) else str(exc)
+            return Response({"message": msg}, status=status.HTTP_400_BAD_REQUEST)
+        is_featured = str(request.data.get("is_featured", "")).lower() in ("true", "1", "yes")
+        alt_text = (request.data.get("alt_text") or product.title).strip()[:200]
+        if is_featured:
             product.images.update(is_featured=False)
-        img = ser.save(product=product)
-        log_admin_action(request, "PRODUCT_IMAGE_UPLOADED", "Product", product.id, f"Uploaded image for {product.title}")
+        next_order = product.images.count()
+        img = ProductImage.objects.create(
+            product=product,
+            image=clean_image,
+            alt_text=alt_text,
+            is_featured=is_featured or next_order == 0,
+            display_order=next_order,
+        )
+        log_admin_action(request, "PRODUCT_IMAGE_UPLOADED", "Product", product.id, f"Uploaded optimized image for {product.title}")
         return Response(ProductImageSerializer(img, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="images/reorder")

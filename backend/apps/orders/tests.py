@@ -403,12 +403,17 @@ class MridaEndToEndAPITestCase(TestCase):
         self.assertEqual(edit.status_code, 200)
         self.assertEqual(edit.data["stock_quantity"], 20)
 
-        # Upload image & delete image
+        # Upload image, verify it is served at /media/... even with DEBUG=False, & delete image
         img_up = self.admin_client.post(f"/api/v1/admin/products/{pid}/images/", {
             "image": make_test_image("c.webp", fmt="WEBP"),
             "is_featured": True,
         })
         self.assertEqual(img_up.status_code, 201)
+        media_path = img_up.data["image"]
+        self.assertTrue("/media/" in media_path)
+        rel_media = media_path[media_path.index("/media/"):]
+        served_img = self.client.get(rel_media)
+        self.assertEqual(served_img.status_code, 200)
         img_del = self.admin_client.delete(f"/api/v1/admin/products/{pid}/images/{img_up.data['id']}/")
         self.assertEqual(img_del.status_code, 200)
 
@@ -456,9 +461,9 @@ class MridaEndToEndAPITestCase(TestCase):
         self.assertTrue(Product.objects.filter(pk=pid, is_archived=True).exists())
 
     def test_manual_delhivery_and_shiprocket_shipments_private_pickup_and_upi_guard(self):
-        # 1. Private pickup settings are admin-only and never exposed in public site-settings
+        # 1. Private pickup settings are admin-only and never exposed in public website-settings
         self.assertEqual(self.client.get("/api/v1/admin/settings/shipping/").status_code, 403)
-        pub_settings = self.client.get("/api/v1/site-settings/")
+        pub_settings = self.client.get("/api/v1/website-settings/")
         self.assertEqual(pub_settings.status_code, 200)
         self.assertNotIn("Sobha Dream Gardens", str(pub_settings.data))
         self.assertNotIn("Pooja Murgod", str(pub_settings.data))
@@ -597,4 +602,51 @@ class MridaEndToEndAPITestCase(TestCase):
         dash = self.admin_client.get("/api/v1/admin/shipping/shipments/")
         self.assertEqual(dash.status_code, 200)
         self.assertIn("counts", dash.data)
-        self.assertGreaterEqual(dash.data["counts"]["in_transit"], 1)
+        self.assertGreaterEqual(dash.data["counts"]["IN_TRANSIT"], 1)
+
+    def test_security_hardening_image_optimization_docs_lock_and_password_change(self):
+        # 1. OpenAPI schema & Swagger UI are locked to authenticated admin staff
+        self.assertEqual(self.client.get("/api/v1/schema/").status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/docs/").status_code, 403)
+        self.assertEqual(self.admin_client.get("/api/v1/schema/").status_code, 200)
+
+        # 2. Malicious non-image file uploaded to product images endpoint is rejected (400)
+        product = Product.objects.first()
+        fake_script = SimpleUploadedFile("exploit.php", b"<?php system('id'); ?>", content_type="image/jpeg")
+        bad_img = self.admin_client.post(f"/api/v1/admin/products/{product.id}/images/", {"image": fake_script})
+        self.assertEqual(bad_img.status_code, 400)
+
+        # 3. Valid PNG upload is optimized and converted to safe randomized .webp filename
+        good_img = self.admin_client.post(f"/api/v1/admin/products/{product.id}/images/", {
+            "image": make_test_image("camera_photo.png", fmt="PNG", size=(400, 300)),
+            "alt_text": "Clean product photo",
+        })
+        self.assertEqual(good_img.status_code, 201)
+        self.assertTrue(good_img.data["image"].endswith(".webp"))
+        self.assertNotIn("camera_photo", good_img.data["image"])
+
+        # 4. Admin password change enforces current password & strength validation
+        bad_curr = self.admin_client.post("/api/v1/admin/auth/change-password/", {
+            "current_password": "WrongPassword!123",
+            "new_password": "NewStrongPassword!2026",
+        }, format="json")
+        self.assertEqual(bad_curr.status_code, 400)
+
+        weak_new = self.admin_client.post("/api/v1/admin/auth/change-password/", {
+            "current_password": "StrongTestPassword!2026",
+            "new_password": "short",
+        }, format="json")
+        self.assertEqual(weak_new.status_code, 400)
+
+        ok_change = self.admin_client.post("/api/v1/admin/auth/change-password/", {
+            "current_password": "StrongTestPassword!2026",
+            "new_password": "RotatedLuxuryPass!2027",
+        }, format="json")
+        self.assertEqual(ok_change.status_code, 200)
+        self.assertTrue(ok_change.data.get("success"))
+        self.assertIn("csrfToken", ok_change.data)
+        self.admin.refresh_from_db()
+        self.assertTrue(self.admin.check_password("RotatedLuxuryPass!2027"))
+        # Restore original password for test isolation
+        self.admin.set_password("StrongTestPassword!2026")
+        self.admin.save(update_fields=["password"])

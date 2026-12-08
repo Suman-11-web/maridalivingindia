@@ -1,5 +1,7 @@
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
+from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.middleware.csrf import get_token
 from rest_framework import serializers, status, viewsets
 from rest_framework.permissions import AllowAny
@@ -77,9 +79,9 @@ class AdminLoginView(APIView):
 
         cache.delete(lock_key)
         login(request, user)
-        get_token(request)
+        csrf_token = get_token(request)
         log_admin_action(request, "ADMIN_LOGIN", "AdminUser", user.id, f"Admin signed in: {user.email}")
-        return Response({"user": AdminUserSerializer(user).data})
+        return Response({"user": AdminUserSerializer(user).data, "csrfToken": csrf_token})
 
 
 class AdminLogoutView(APIView):
@@ -96,6 +98,32 @@ class AdminMeView(APIView):
 
     def get(self, request):
         return Response({"user": AdminUserSerializer(request.user).data})
+
+
+class AdminChangePasswordView(APIView):
+    permission_classes = [IsAdminStaff]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def post(self, request):
+        current_password = request.data.get("current_password") or ""
+        new_password = request.data.get("new_password") or ""
+        if not current_password or not new_password:
+            return Response({"message": "Current password and new password are required."}, status=status.HTTP_400_BAD_REQUEST)
+        if not request.user.check_password(current_password):
+            return Response({"message": "Current password is incorrect."}, status=status.HTTP_400_BAD_REQUEST)
+        if current_password == new_password:
+            return Response({"message": "New password must be different from your current password."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            validate_password(new_password, user=request.user)
+        except DjangoValidationError as exc:
+            return Response({"message": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        request.user.set_password(new_password)
+        request.user.save(update_fields=["password"])
+        update_session_auth_hash(request, request.user)
+        csrf_token = get_token(request)
+        log_admin_action(request, "ADMIN_PASSWORD_CHANGED", "AdminUser", request.user.id, f"Admin changed password: {request.user.email}")
+        return Response({"success": True, "message": "Password updated securely.", "csrfToken": csrf_token})
 
 
 class AdminStaffRoleViewSet(viewsets.ModelViewSet):

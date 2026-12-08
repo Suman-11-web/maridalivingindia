@@ -1,20 +1,24 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { IntroLoader } from './components/IntroLoader'
 import { StorefrontLayout } from './layouts/StorefrontLayout'
 import { HomePage } from './pages/HomePage'
-import { ShopPage } from './pages/ShopPage'
-import { CategoryPage } from './pages/CategoryPage'
-import { ProductDetailPage } from './pages/ProductDetailPage'
-import { HamperBuilderPage } from './pages/HamperBuilderPage'
-import { CartPage } from './pages/CartPage'
-import { CheckoutPage } from './pages/CheckoutPage'
-import { OrderPaymentPage } from './pages/OrderPaymentPage'
-import { TrackOrderPage } from './pages/TrackOrderPage'
-import { CorporateGiftingPage } from './pages/CorporateGiftingPage'
-import { WeddingGiftingPage } from './pages/WeddingGiftingPage'
-import { ContactPage, ContentPageView, NotFoundPage } from './pages/StaticPages'
+
+const ShopPage = lazy(() => import('./pages/ShopPage').then((m) => ({ default: m.ShopPage })))
+const CategoryPage = lazy(() => import('./pages/CategoryPage').then((m) => ({ default: m.CategoryPage })))
+const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage })))
+const HamperBuilderPage = lazy(() => import('./pages/HamperBuilderPage').then((m) => ({ default: m.HamperBuilderPage })))
+const CartPage = lazy(() => import('./pages/CartPage').then((m) => ({ default: m.CartPage })))
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })))
+const OrderPaymentPage = lazy(() => import('./pages/OrderPaymentPage').then((m) => ({ default: m.OrderPaymentPage })))
+const TrackOrderPage = lazy(() => import('./pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage })))
+const CorporateGiftingPage = lazy(() => import('./pages/CorporateGiftingPage').then((m) => ({ default: m.CorporateGiftingPage })))
+const WeddingGiftingPage = lazy(() => import('./pages/WeddingGiftingPage').then((m) => ({ default: m.WeddingGiftingPage })))
+const ContactPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.ContactPage })))
+const ContentPageView = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.ContentPageView })))
+const NotFoundPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.NotFoundPage })))
 
 const AdminLoginPage = lazy(() => import('./admin/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage })))
 const AdminLayout = lazy(() => import('./admin/AdminLayout').then((m) => ({ default: m.AdminLayout })))
@@ -48,8 +52,9 @@ function ScrollToTop() {
 
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
         <ScrollToTop />
         <IntroLoader />
         <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-[#FAF6ED] text-sm text-[#6B645A]">Loading Mrida Living India...</div>}>
@@ -234,8 +239,9 @@ export function App() {
             </Route>
           </Routes>
         </Suspense>
-      </BrowserRouter>
-    </QueryClientProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ErrorBoundary>
   )
 }
 

@@ -23,7 +23,33 @@ export function ProductDetailPage() {
     enabled: Boolean(slug),
   })
 
-  usePageSEO(product?.seo_title || product?.title, product?.seo_description || product?.short_description)
+  usePageSEO(
+    product?.seo_title || product?.title,
+    product?.seo_description || product?.short_description,
+    product
+      ? {
+          ogImage: resolveMediaUrl(product.primary_image),
+          jsonLd: {
+            '@context': 'https://schema.org',
+            '@type': 'Product',
+            name: product.title,
+            description: product.short_description || product.description,
+            sku: product.sku,
+            image: resolveMediaUrl(product.primary_image),
+            brand: { '@type': 'Brand', name: 'Mrida Living India' },
+            offers: {
+              '@type': 'Offer',
+              priceCurrency: 'INR',
+              price: product.effective_price,
+              availability:
+                product.stock_quantity > 0
+                  ? 'https://schema.org/InStock'
+                  : 'https://schema.org/OutOfStock',
+            },
+          },
+        }
+      : undefined
+  )
 
   const [selectedImageIdx, setSelectedImageIdx] = useState(0)
 

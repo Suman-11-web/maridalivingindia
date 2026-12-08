@@ -95,7 +95,7 @@ class ProductListSerializer(serializers.ModelSerializer):
         ]
 
     def get_primary_image(self, obj):
-        img = obj.images.first()
+        img = obj.images.filter(is_featured=True).first() or obj.images.first()
         if not img:
             return ""
         if img.image:

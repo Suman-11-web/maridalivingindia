@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Check, Gift, Minus, Plus, Sparkles } from 'lucide-react'
@@ -47,16 +47,33 @@ export function HamperBuilderPage() {
     queryFn: () => apiRequest('/hampers/options/'),
   })
 
+  const savedDraft = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('mrida-hamper-draft-v1') || 'null')
+    } catch {
+      return null
+    }
+  }, [])
+
   const [step, setStep] = useState(0)
-  const [occasion, setOccasion] = useState(OCCASION_CHOICES[0])
-  const [boxId, setBoxId] = useState<number | null>(null)
-  const [selectedMap, setSelectedMap] = useState<Record<number, number>>({})
+  const [occasion, setOccasion] = useState<string>(savedDraft?.occasion || OCCASION_CHOICES[0])
+  const [boxId, setBoxId] = useState<number | null>(savedDraft?.boxId ?? null)
+  const [selectedMap, setSelectedMap] = useState<Record<number, number>>(savedDraft?.selectedMap || {})
   const [activeCat, setActiveCat] = useState<string>('ALL')
-  const [packagingId, setPackagingId] = useState<number | undefined>()
-  const [ribbonColor, setRibbonColor] = useState('Champagne Gold Satin')
-  const [wrappingStyle, setWrappingStyle] = useState('Signature Olive Linen')
-  const [recipientName, setRecipientName] = useState('')
-  const [giftMessage, setGiftMessage] = useState('')
+  const [packagingId, setPackagingId] = useState<number | undefined>(savedDraft?.packagingId)
+  const [ribbonColor, setRibbonColor] = useState<string>(savedDraft?.ribbonColor || 'Champagne Gold Satin')
+  const [wrappingStyle, setWrappingStyle] = useState<string>(savedDraft?.wrappingStyle || 'Signature Olive Linen')
+  const [recipientName, setRecipientName] = useState<string>(savedDraft?.recipientName || '')
+  const [giftMessage, setGiftMessage] = useState<string>(savedDraft?.giftMessage || '')
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'mrida-hamper-draft-v1',
+        JSON.stringify({ occasion, boxId, selectedMap, packagingId, ribbonColor, wrappingStyle, recipientName, giftMessage })
+      )
+    } catch {}
+  }, [occasion, boxId, selectedMap, packagingId, ribbonColor, wrappingStyle, recipientName, giftMessage])
   const [serverQuote, setServerQuote] = useState<any>(null)
   const [quoteError, setQuoteError] = useState('')
   const [validating, setValidating] = useState(false)
@@ -149,6 +166,9 @@ export function HamperBuilderPage() {
         })),
       },
     })
+    try {
+      localStorage.removeItem('mrida-hamper-draft-v1')
+    } catch {}
     pushToast('Custom hamper added to your bag')
     navigate(goCheckout ? '/checkout' : '/cart')
   }
@@ -334,6 +354,14 @@ export function HamperBuilderPage() {
               <h2 className="font-serif-luxury text-3xl text-[#252E17]">Step 5: Personalised Gift Message</h2>
               <input value={recipientName} onChange={(e) => setRecipientName(e.target.value)} placeholder="Recipient Name (e.g., Meera & Karthik)" className="w-full rounded-xl border border-[#E8DFCE] px-4 py-3 text-sm" />
               <textarea rows={4} maxLength={400} value={giftMessage} onChange={(e) => setGiftMessage(e.target.value)} placeholder="Write your message for our botanical calligraphy card..." className="w-full rounded-xl border border-[#E8DFCE] px-4 py-3 text-sm" />
+              <div className="p-5 rounded-2xl bg-[#FAF6ED] border border-[#C6A46B]/50 text-center space-y-2">
+                <p className="text-[10px] uppercase tracking-[0.25em] text-[#C6A46B]">Live Calligraphy Card Preview</p>
+                <p className="font-serif-luxury text-2xl text-[#252E17]">{recipientName.trim() || 'Dear Guest,'}</p>
+                <p className="text-xs italic text-[#544E46] max-w-md mx-auto whitespace-pre-line">
+                  {giftMessage.trim() || 'Wishing you warmth, joy, and timeless celebrations.'}
+                </p>
+                <p className="text-[10px] uppercase tracking-widest text-[#929D79] pt-1">Curated with Mrida Living India · {occasion}</p>
+              </div>
               <div className="flex justify-between">
                 <button onClick={() => setStep(3)} className="rounded-full border border-[#39451F] px-6 py-2.5 text-xs font-medium">Back</button>
                 <button onClick={() => setStep(5)} className="rounded-full bg-[#39451F] text-[#FAF6ED] px-7 py-3 text-xs font-medium">Review Hamper</button>

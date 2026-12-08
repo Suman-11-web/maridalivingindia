@@ -54,12 +54,26 @@ export async function apiRequest<T = any>(
     }
   }
 
-  const res = await fetch(url, {
-    ...options,
-    method,
-    headers,
-    credentials: 'include',
-  })
+  const controller = new AbortController()
+  const timeoutId = window.setTimeout(() => controller.abort(), 20000)
+
+  let res: Response
+  try {
+    res = await fetch(url, {
+      ...options,
+      method,
+      headers,
+      credentials: 'include',
+      signal: options.signal ?? controller.signal,
+    })
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error('The request timed out. Please check your connection and try again.')
+    }
+    throw new Error('Unable to reach the server. Please check your internet connection and retry.')
+  } finally {
+    window.clearTimeout(timeoutId)
+  }
 
   const contentType = res.headers.get('content-type') || ''
   if (!res.ok) {

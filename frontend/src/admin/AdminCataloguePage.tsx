@@ -232,17 +232,28 @@ export function AdminProductsPage() {
       } else {
         const created = await apiRequest('/admin/products/', {
           method: 'POST',
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ ...payload, is_active: false }),
         })
-        if (primaryImageFile) {
-          const primaryFd = new FormData()
-          primaryFd.append('image', primaryImageFile)
-          primaryFd.append('alt_text', created.title)
-          primaryFd.append('is_featured', 'true')
-          await apiRequest(`/admin/products/${created.id}/images/`, {
-            method: 'POST',
-            body: primaryFd,
-            isFormData: true,
+        try {
+          if (primaryImageFile) {
+            const primaryFd = new FormData()
+            primaryFd.append('image', primaryImageFile)
+            primaryFd.append('alt_text', created.title)
+            primaryFd.append('is_featured', 'true')
+            await apiRequest(`/admin/products/${created.id}/images/`, {
+              method: 'POST',
+              body: primaryFd,
+              isFormData: true,
+            })
+          }
+        } catch (uploadErr) {
+          await apiRequest(`/admin/products/${created.id}/`, { method: 'DELETE' }).catch(() => null)
+          throw uploadErr
+        }
+        if (payload.is_active) {
+          await apiRequest(`/admin/products/${created.id}/`, {
+            method: 'PATCH',
+            body: JSON.stringify({ is_active: true }),
           })
         }
         for (const extraFile of additionalImageFiles) {
@@ -643,7 +654,20 @@ export function AdminProductsPage() {
                       <input required value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2 rounded-xs font-mono" />
                     </div>
                     <div>
-                      <label className="block font-medium text-[#252E17] mb-1">Unique SKU *</label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block font-medium text-[#252E17]">Unique SKU *</label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const prefix = (form.title || 'PRD').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'PRD'
+                            const rand = Math.random().toString(36).slice(2, 6).toUpperCase()
+                            setForm((f) => ({ ...f, sku: `MLI-${prefix}-${rand}` }))
+                          }}
+                          className="text-[10px] uppercase tracking-wider text-[#39451F] hover:text-[#C6A46B] underline"
+                        >
+                          Auto-generate
+                        </button>
+                      </div>
                       <input required value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value.toUpperCase() })} className="w-full border border-[#EDE2D2] px-3 py-2 rounded-xs font-mono" />
                     </div>
                     <div>

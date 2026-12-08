@@ -70,6 +70,40 @@ def validate_uploaded_image(uploaded_file):
             uploaded_file.seek(pos)
 
 
+from django.core.files.uploadedfile import SimpleUploadedFile
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+
+def optimize_and_strip_image(uploaded_file, max_edge: int = 2000):
+    """
+    Validate an uploaded image (size, extension, Pillow verify, format, dimensions),
+    strip all EXIF/ICC/GPS metadata by re-encoding clean pixel data, cap oversized
+    dimensions without noticeable quality loss, and return an optimized WebP file
+    with a safe randomized filename.
+    """
+    validate_uploaded_image(uploaded_file)
+    try:
+        pos = uploaded_file.tell()
+    except Exception:
+        pos = None
+    data = uploaded_file.read()
+    if pos is not None:
+        uploaded_file.seek(pos)
+
+    with Image.open(BytesIO(data)) as img:
+        img = ImageOps.exif_transpose(img)
+        if img.mode not in ("RGB", "RGBA"):
+            img = img.convert("RGBA" if "A" in img.getbands() else "RGB")
+        if max(img.width, img.height) > max_edge:
+            img.thumbnail((max_edge, max_edge), Image.Resampling.LANCZOS)
+        out = BytesIO()
+        # Re-saving without passing exif= strips all camera/GPS metadata cleanly
+        img.save(out, format="WEBP", quality=86, method=4)
+        out.seek(0)
+        safe_name = f"{uuid.uuid4().hex}.webp"
+        return SimpleUploadedFile(safe_name, out.read(), content_type="image/webp")
+
+
 def sanitize_csv_cell(value) -> str:
     """Neutralize spreadsheet formula injection (CSV/Excel DDE attacks)."""
     text = "" if value is None else str(value)

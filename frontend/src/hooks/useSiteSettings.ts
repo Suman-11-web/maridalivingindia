@@ -9,6 +9,18 @@ interface SettingsPayload {
   testimonials: any[]
 }
 
+const SITE_URL = (import.meta.env.VITE_SITE_URL || (typeof window !== 'undefined' ? window.location.origin : 'https://mridalivingindia.com')).replace(/\/$/, '')
+
+function upsertMeta(attr: 'name' | 'property', key: string, content: string) {
+  let meta = document.querySelector(`meta[${attr}="${key}"]`)
+  if (!meta) {
+    meta = document.createElement('meta')
+    meta.setAttribute(attr, key)
+    document.head.appendChild(meta)
+  }
+  meta.setAttribute('content', content)
+}
+
 export function useSiteSettings() {
   const query = useQuery<SettingsPayload>({
     queryKey: ['website-settings'],
@@ -38,19 +50,51 @@ export function useSiteSettings() {
   return query
 }
 
-export function usePageSEO(title?: string, description?: string) {
+export function usePageSEO(
+  title?: string,
+  description?: string,
+  options?: { noIndex?: boolean; ogImage?: string; jsonLd?: Record<string, any> | null }
+) {
   useEffect(() => {
-    if (title) {
-      document.title = `${title} | Mrida Living India`
-    }
+    const fullTitle = title ? `${title} | Mrida Living India` : 'Mrida Living India | Your Vision, Beautifully Curated.'
+    document.title = fullTitle
+
     if (description) {
-      let meta = document.querySelector('meta[name="description"]')
-      if (!meta) {
-        meta = document.createElement('meta')
-        meta.setAttribute('name', 'description')
-        document.head.appendChild(meta)
-      }
-      meta.setAttribute('content', description)
+      upsertMeta('name', 'description', description)
+      upsertMeta('property', 'og:description', description)
     }
-  }, [title, description])
+    upsertMeta('property', 'og:title', fullTitle)
+
+    const path = typeof window !== 'undefined' ? window.location.pathname : '/'
+    const canonicalUrl = `${SITE_URL}${path}`
+    upsertMeta('property', 'og:url', canonicalUrl)
+    if (options?.ogImage) {
+      upsertMeta('property', 'og:image', options.ogImage)
+    }
+
+    let link = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null
+    if (!link) {
+      link = document.createElement('link')
+      link.setAttribute('rel', 'canonical')
+      document.head.appendChild(link)
+    }
+    link.setAttribute('href', canonicalUrl)
+
+    const shouldNoIndex =
+      options?.noIndex ||
+      /^\/(admin|checkout|cart|order|track-order)/.test(path)
+    upsertMeta('name', 'robots', shouldNoIndex ? 'noindex, nofollow' : 'index, follow')
+
+    const scriptId = 'mrida-jsonld-structured-data'
+    const existingScript = document.getElementById(scriptId)
+    if (options?.jsonLd) {
+      const script = existingScript || document.createElement('script')
+      script.id = scriptId
+      script.setAttribute('type', 'application/ld+json')
+      script.textContent = JSON.stringify(options.jsonLd)
+      if (!existingScript) document.head.appendChild(script)
+    } else if (existingScript) {
+      existingScript.remove()
+    }
+  }, [title, description, options?.noIndex, options?.ogImage, options?.jsonLd])
 }
