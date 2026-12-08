@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Minus, Plus, ShoppingBag, Trash2, X, ArrowRight } from 'lucide-react'
 import { useCartStore } from '../stores/cartStore'
-import { formatINR } from '../services/api'
+import { formatINR, resolveMediaUrl } from '../services/api'
 
 export function CartDrawer() {
   const { items, isDrawerOpen, closeDrawer, updateQuantity, removeItem, subtotal } = useCartStore()
@@ -73,7 +73,7 @@ export function CartDrawer() {
                     className="flex gap-4 p-3.5 bg-white border border-[#EDE2D2] rounded-sm"
                   >
                     <img
-                      src={item.image_url || '/images/hero/hero-olive-hamper.webp'}
+                      src={resolveMediaUrl(item.image_url)}
                       alt={item.title}
                       className="w-20 h-20 object-cover rounded-xs shrink-0"
                     />

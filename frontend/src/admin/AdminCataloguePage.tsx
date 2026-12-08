@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
-  Archive, CheckCircle2, Copy, Download, Edit3, Eye, Globe,
-  Plus, Star, Trash2, Upload, X,
+  Archive, Check, CheckCircle2, Copy, Download, Edit3, Eye, Globe,
+  Plus, Sparkles, Star, Trash2, Upload, X,
 } from 'lucide-react'
-import { apiRequest, formatINR, getApiBase } from '../services/api'
+import { apiRequest, formatINR, getApiBase, resolveMediaUrl } from '../services/api'
 
 interface ProductFormState {
   id?: number
@@ -50,6 +51,7 @@ const EMPTY_FORM: ProductFormState = {
 }
 
 export function AdminProductsPage() {
+  const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [archivedFilter, setArchivedFilter] = useState('false')
   const [page, setPage] = useState(1)
@@ -60,6 +62,22 @@ export function AdminProductsPage() {
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [msg, setMsg] = useState<{ text: string; type: 'ok' | 'err' } | null>(null)
+  const [uploadCelebration, setUploadCelebration] = useState<{ title: string; subtitle: string } | null>(null)
+
+  const triggerUploadCelebration = (title: string, subtitle: string) => {
+    setUploadCelebration({ title, subtitle })
+    window.setTimeout(() => {
+      setUploadCelebration((curr) => (curr?.title === title && curr?.subtitle === subtitle ? null : curr))
+    }, 2800)
+  }
+
+  const invalidateCatalogueCaches = () => {
+    refetch()
+    queryClient.invalidateQueries({ queryKey: ['products'] })
+    queryClient.invalidateQueries({ queryKey: ['product'] })
+    queryClient.invalidateQueries({ queryKey: ['bestsellers'] })
+    queryClient.invalidateQueries({ queryKey: ['featured-products'] })
+  }
   const [primaryImageFile, setPrimaryImageFile] = useState<File | null>(null)
   const [primaryImagePreview, setPrimaryImagePreview] = useState<string | null>(null)
   const [additionalImageFiles, setAdditionalImageFiles] = useState<File[]>([])
@@ -241,12 +259,16 @@ export function AdminProductsPage() {
         const uploadedCount = (primaryImageFile ? 1 : 0) + additionalImageFiles.length
         clearStagedImages()
         notify(`Created "${created.title}" with ${uploadedCount} product image${uploadedCount === 1 ? '' : 's'}.`)
+        triggerUploadCelebration(
+          'Product Published & Uploaded',
+          `"${created.title}" is now live with ${uploadedCount} product photo${uploadedCount === 1 ? '' : 's'}.`
+        )
         const refreshed = await apiRequest(`/admin/products/${created.id}/`)
         setEditingProduct(refreshed)
         setForm((prev) => ({ ...prev, id: created.id }))
         setModalMode('edit')
       }
-      refetch()
+      invalidateCatalogueCaches()
     } catch (err: any) {
       notify(err.message, 'err')
     } finally {
@@ -273,8 +295,12 @@ export function AdminProductsPage() {
       }
       const refreshed = await apiRequest(`/admin/products/${editingProduct.id}/`)
       setEditingProduct(refreshed)
-      refetch()
+      invalidateCatalogueCaches()
       notify('Uploaded product photography successfully.')
+      triggerUploadCelebration(
+        'Images Uploaded Successfully',
+        `${files.length} image${files.length === 1 ? '' : 's'} added to "${editingProduct.title}".`
+      )
     } catch (err: any) {
       notify(err.message, 'err')
     } finally {
@@ -366,6 +392,55 @@ export function AdminProductsPage() {
         </div>
       </div>
 
+      <AnimatePresence>
+        {uploadCelebration && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setUploadCelebration(null)}
+            className="fixed inset-0 z-[70] bg-[#252E17]/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.86, y: 18 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: 10 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-[#FAF6ED] border border-[#C6A46B] rounded-2xl shadow-2xl max-w-sm w-full p-7 text-center relative overflow-hidden"
+            >
+              <div className="relative mx-auto w-16 h-16 flex items-center justify-center mb-4">
+                <motion.span
+                  initial={{ scale: 0.7, opacity: 0.8 }}
+                  animate={{ scale: 1.55, opacity: 0 }}
+                  transition={{ duration: 1.1, repeat: Infinity, ease: 'easeOut' }}
+                  className="absolute inset-0 rounded-full border-2 border-[#C6A46B]"
+                />
+                <motion.div
+                  initial={{ scale: 0, rotate: -20 }}
+                  animate={{ scale: 1, rotate: 0 }}
+                  transition={{ type: 'spring', stiffness: 360, damping: 18, delay: 0.08 }}
+                  className="w-16 h-16 rounded-full bg-[#39451F] text-[#FAF6ED] flex items-center justify-center shadow-lg"
+                >
+                  <Check className="w-8 h-8 stroke-[2.5]" />
+                </motion.div>
+              </div>
+              <p className="text-[10px] uppercase tracking-[0.25em] text-[#C6A46B] inline-flex items-center gap-1">
+                <Sparkles className="w-3 h-3" /> Upload Complete
+              </p>
+              <h3 className="font-serif-luxury text-2xl text-[#252E17] mt-1">{uploadCelebration.title}</h3>
+              <p className="text-xs text-[#6B645A] mt-1.5 leading-relaxed">{uploadCelebration.subtitle}</p>
+              <motion.div
+                initial={{ scaleX: 1 }}
+                animate={{ scaleX: 0 }}
+                transition={{ duration: 2.7, ease: 'linear' }}
+                className="origin-left h-1 bg-[#C6A46B] mt-5 rounded-full"
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {msg && (
         <div className={`p-3 text-xs border flex items-center justify-between ${msg.type === 'err' ? 'bg-red-50 border-red-200 text-red-800' : 'bg-[#FAF6ED] border-[#C6A46B] text-[#252E17]'}`}>
           <span>{msg.text}</span>
@@ -451,8 +526,15 @@ export function AdminProductsPage() {
                   <td className="p-3">
                     <div className="flex items-center gap-3">
                       <img
-                        src={p.primary_image || '/images/hero-bg.webp'}
+                        src={resolveMediaUrl(p.primary_image)}
                         alt={p.title}
+                        onError={(e) => {
+                          const t = e.currentTarget
+                          if (!t.dataset.fallbackApplied) {
+                            t.dataset.fallbackApplied = '1'
+                            t.src = '/images/hero-bg.webp'
+                          }
+                        }}
                         className="w-11 h-11 rounded-md object-cover border border-[#EDE2D2] shrink-0"
                       />
                       <div>
@@ -520,7 +602,7 @@ export function AdminProductsPage() {
             {modalMode === 'view' && editingProduct ? (
               <div className="p-6 space-y-5 text-xs">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <img src={editingProduct.primary_image || '/images/hero-bg.webp'} alt={editingProduct.title} className="w-full aspect-square object-cover rounded-xl border border-[#EDE2D2]" />
+                  <img src={resolveMediaUrl(editingProduct.primary_image)} alt={editingProduct.title} className="w-full aspect-square object-cover rounded-xl border border-[#EDE2D2]" />
                   <div className="md:col-span-2 space-y-2">
                     <p className="text-lg font-serif-luxury font-semibold text-[#252E17]">{editingProduct.title}</p>
                     <p><strong>SKU:</strong> {editingProduct.sku} · <strong>Category:</strong> {editingProduct.category_name}</p>
@@ -752,7 +834,18 @@ export function AdminProductsPage() {
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       {(editingProduct.images || []).map((img: any) => (
                         <div key={img.id} className="relative border border-[#EDE2D2] rounded-lg overflow-hidden bg-[#FAF6ED]">
-                          <img src={img.url} alt={img.alt_text} className="w-full aspect-square object-cover" />
+                          <img
+                            src={resolveMediaUrl(img.url)}
+                            alt={img.alt_text}
+                            onError={(e) => {
+                              const t = e.currentTarget
+                              if (!t.dataset.fallbackApplied) {
+                                t.dataset.fallbackApplied = '1'
+                                t.src = '/images/hero-bg.webp'
+                              }
+                            }}
+                            className="w-full aspect-square object-cover"
+                          />
                           <div className="p-2 flex items-center justify-between bg-white border-t border-[#EDE2D2]">
                             <button
                               type="button"

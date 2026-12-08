@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Check, Heart, MapPin, MessageCircle, Minus, Plus, ShoppingBag, Truck } from 'lucide-react'
-import { apiRequest, formatINR } from '../services/api'
+import { apiRequest, formatINR, resolveMediaUrl } from '../services/api'
 import type { Product } from '../types'
 import { useCartStore } from '../stores/cartStore'
 import { useWishlistStore } from '../stores/wishlistStore'
@@ -59,8 +59,8 @@ export function ProductDetailPage() {
   }
 
   const images = product.images?.length
-    ? product.images
-    : [{ id: 0, url: product.primary_image || '/images/hero/hero-olive-hamper.webp', alt_text: product.title, is_featured: true, display_order: 0 }]
+    ? product.images.map((im) => ({ ...im, url: resolveMediaUrl(im.url) }))
+    : [{ id: 0, url: resolveMediaUrl(product.primary_image), alt_text: product.title, is_featured: true, display_order: 0 }]
 
   const activeVariant = product.variants?.find((v) => v.id === selectedVariantId) || product.variants?.[0]
   const activePackaging = product.packaging_options?.find((p) => p.id === selectedPackagingId) || product.packaging_options?.[0]

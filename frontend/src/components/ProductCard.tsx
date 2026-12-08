@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Check, Eye, Heart, ShoppingBag } from 'lucide-react'
 import type { Product } from '../types'
-import { formatINR } from '../services/api'
+import { formatINR, resolveMediaUrl } from '../services/api'
 import { useCartStore } from '../stores/cartStore'
 import { useWishlistStore } from '../stores/wishlistStore'
 import { useToastStore } from './ToastContainer'
@@ -49,9 +49,16 @@ export function ProductCard({ product, onQuickView }: ProductCardProps) {
       <div className="relative aspect-[4/3.6] overflow-hidden bg-[#F4EDE0]">
         <Link to={`/product/${product.slug}`} className="block w-full h-full">
           <img
-            src={product.primary_image || '/images/hero/hero-olive-hamper.webp'}
+            src={resolveMediaUrl(product.primary_image)}
             alt={product.title}
             loading="lazy"
+            onError={(e) => {
+              const target = e.currentTarget
+              if (!target.dataset.fallbackApplied) {
+                target.dataset.fallbackApplied = '1'
+                target.src = '/images/hero-bg.webp'
+              }
+            }}
             className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
           />
         </Link>

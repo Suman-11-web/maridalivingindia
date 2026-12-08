@@ -82,6 +82,37 @@ export async function apiRequest<T = any>(
   return (await res.text()) as unknown as T
 }
 
+export function getBackendOrigin(): string {
+  if (/^https?:\/\//i.test(API_BASE)) {
+    try {
+      return new URL(API_BASE).origin
+    } catch {
+      return ''
+    }
+  }
+  return ''
+}
+
+export function resolveMediaUrl(url?: string | null, fallback = '/images/hero-bg.webp'): string {
+  const clean = (url || '').trim()
+  if (!clean) return fallback
+  // Relative /media/... paths must point to the Django backend origin when frontend is hosted separately (e.g. Vercel)
+  if (clean.startsWith('/media/')) {
+    const origin = getBackendOrigin()
+    return origin ? `${origin}${clean}` : clean
+  }
+  // Upgrade http:// backend media URLs to https:// on HTTPS pages to prevent mixed-content blocking
+  if (
+    typeof window !== 'undefined' &&
+    window.location.protocol === 'https:' &&
+    clean.startsWith('http://') &&
+    !clean.startsWith('http://localhost')
+  ) {
+    return clean.replace(/^http:\/\//i, 'https://')
+  }
+  return clean
+}
+
 export function formatINR(value: string | number): string {
   const num = typeof value === 'string' ? parseFloat(value) : value
   if (Number.isNaN(num)) return '₹0'
