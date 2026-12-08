@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+:root {
+  --color-olive: #39451F;
+  --color-forest: #252E17;
+  --color-gold: #C6A46B;
+  --color-ivory: #FAF6ED;
+  --color-beige: #EDE2D2;
+  --color-sage: #929D79;
+  --color-dark: #29251F;
+  --color-white: #FFFFFF;
+  --font-heading: "Cormorant Garamond", "Playfair Display", Georgia, serif;
+  --font-body: "Inter", "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-ivory);
+    color: var(--color-dark);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4, .font-serif-luxury {
+    font-family: var(--font-heading);
+    letter-spacing: -0.01em;
+  }
+}
+
+.luxury-container {
+  max-width: 1340px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+}
+
+.btn-olive {
+  background-color: var(--color-olive);
+  color: var(--color-ivory);
+  transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.btn-olive:hover {
+  background-color: var(--color-forest);
+  transform: translateY(-1px);
+}
+
+.btn-gold-outline {
+  border: 1px solid var(--color-gold);
+  color: var(--color-ivory);
+  transition: all 0.28s ease;
+}
+.btn-gold-outline:hover {
+  background-color: var(--color-gold);
+  color: var(--color-forest);
+}
+
+.editorial-card {
+  background-color: var(--color-white);
+  border: 1px solid rgba(198, 164, 107, 0.22);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+}
+.editorial-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 40px -18px rgba(37, 46, 23, 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

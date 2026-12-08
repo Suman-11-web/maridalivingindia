@@ -1,0 +1,600 @@
+from decimal import Decimal
+from io import BytesIO
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.test import TestCase
+from PIL import Image
+from rest_framework.test import APIClient
+from apps.accounts.models import AdminUser, StaffRole
+from apps.catalogue.models import Category, Product
+from apps.hampers.models import HamperBoxSize, HamperComponent
+from apps.orders.models import Order
+from apps.payments.models import Payment, PaymentSettings, PaymentSubmission
+from apps.shipping.models import ShippingSettings
+
+
+def make_test_image(name="proof.png", fmt="PNG", size=(200, 200), color=(57, 69, 31)):
+    buf = BytesIO()
+    Image.new("RGB", size, color).save(buf, format=fmt)
+    return SimpleUploadedFile(name, buf.getvalue(), content_type=f"image/{fmt.lower()}")
+
+
+class MridaEndToEndAPITestCase(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_demo", force=True)
+        cls.super_role = StaffRole.objects.get(slug="super-admin")
+        cls.merch_role = StaffRole.objects.get(slug="merchandising")
+        cls.admin = AdminUser.objects.create_superuser(
+            username="admin_test",
+            email="admin@mridatest.local",
+            password="StrongTestPassword!2026",
+            role=cls.super_role,
+        )
+        cls.merch_user = AdminUser.objects.create_user(
+            username="merch_test",
+            email="merch@mridatest.local",
+            password="StrongTestPassword!2026",
+            is_staff=True,
+            role=cls.merch_role,
+        )
+
+    def setUp(self):
+        self.client = APIClient()
+        self.admin_client = APIClient()
+        self.admin_client.force_authenticate(user=self.admin)
+
+    def test_public_catalogue_and_category_filtering(self):
+        res = self.client.get("/api/v1/products/?category=wedding-hampers")
+        self.assertEqual(res.status_code, 200)
+        self.assertGreaterEqual(res.data["count"], 1)
+        for item in res.data["results"]:
+            self.assertEqual(item["category_slug"], "wedding-hampers")
+
+    def test_pincode_shipping_calculation(self):
+        ok = self.client.get("/api/v1/shipping/check/?pincode=560038&subtotal=1500")
+        self.assertEqual(ok.status_code, 200)
+        self.assertTrue(ok.data["serviceable"])
+        self.assertEqual(Decimal(ok.data["shipping_charge"]), Decimal("99.00"))
+
+        free = self.client.get("/api/v1/shipping/check/?pincode=560038&subtotal=3000")
+        self.assertEqual(Decimal(free.data["shipping_charge"]), Decimal("0.00"))
+
+        unserv = self.client.get("/api/v1/shipping/check/?pincode=799999&subtotal=2000")
+        self.assertFalse(unserv.data["serviceable"])
+
+    def test_custom_hamper_validation_and_server_pricing(self):
+        box = HamperBoxSize.objects.get(slug="petite-keepsake")
+        comps = list(HamperComponent.objects.all()[:2])
+        # Under min_items fails
+        bad = self.client.post("/api/v1/hampers/validate/", {
+            "box_size_id": box.id,
+            "items": [{"component_id": comps[0].id, "quantity": 1}],
+        }, format="json")
+        self.assertEqual(bad.status_code, 400)
+
+        # Valid hamper calculates exact server price
+        good = self.client.post("/api/v1/hampers/validate/", {
+            "box_size_id": box.id,
+            "items": [
+                {"component_id": comps[0].id, "quantity": 1},
+                {"component_id": comps[1].id, "quantity": 1},
+            ],
+        }, format="json")
+        self.assertEqual(good.status_code, 200)
+        expected = box.base_price + comps[0].price + comps[1].price
+        self.assertEqual(Decimal(good.data["total_price"]), expected)
+
+    def test_coupon_validation(self):
+        res = self.client.post("/api/v1/coupons/validate/", {"code": "MRIDA10", "subtotal": "3000"}, format="json")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(Decimal(res.data["discount"]), Decimal("300.00"))
+
+        low = self.client.post("/api/v1/coupons/validate/", {"code": "MRIDA10", "subtotal": "500"}, format="json")
+        self.assertEqual(low.status_code, 400)
+
+    def test_full_upi_checkout_verification_duplicate_utr_and_invoice(self):
+        product = Product.objects.get(slug="royal-ivory-wedding-trousseau-hamper")
+        initial_stock = product.stock_quantity
+
+        # Client attempts price manipulation by passing fake unit_price=1 — server must ignore it!
+        checkout_payload = {
+            "idempotency_key": "idem-upi-test-001",
+            "customer_name": "Ananya Rao",
+            "customer_email": "ananya@example.com",
+            "customer_phone": "9845012345",
+            "shipping_house_number": "14B",
+            "shipping_street": "100 Feet Road, Indiranagar",
+            "shipping_city": "Bengaluru",
+            "shipping_state": "Karnataka",
+            "shipping_pincode": "560038",
+            "payment_method": "UPI_QR",
+            "coupon_code": "MRIDA10",
+            "terms_accepted": True,
+            "items": [{"item_type": "PRODUCT", "product_id": product.id, "quantity": 1, "unit_price": "1.00"}],
+        }
+        res = self.client.post("/api/v1/checkout/", checkout_payload, format="json")
+        self.assertEqual(res.status_code, 201)
+        order_number = res.data["order_number"]
+        token = res.data["access_token"]
+        # Verify server ignored tampered price (4450 - 10% = 4005, free shipping >= 2500)
+        self.assertEqual(Decimal(res.data["subtotal"]), Decimal("4450.00"))
+        self.assertEqual(Decimal(res.data["discount_amount"]), Decimal("445.00"))
+        self.assertEqual(Decimal(res.data["total_amount"]), Decimal("4005.00"))
+        self.assertEqual(res.data["payment_status"], "PAYMENT_PENDING")
+
+        # Duplicate checkout with same idempotency_key returns existing order without double-reserving stock
+        dup = self.client.post("/api/v1/checkout/", checkout_payload, format="json")
+        self.assertEqual(dup.status_code, 201)
+        self.assertEqual(dup.data["order_number"], order_number)
+        product.refresh_from_db()
+        self.assertEqual(product.stock_quantity, initial_stock - 1)
+
+        # Guest order tracking blocked without token, allowed with token
+        blocked = self.client.get(f"/api/v1/orders/{order_number}/")
+        self.assertEqual(blocked.status_code, 403)
+        allowed = self.client.get(f"/api/v1/orders/{order_number}/?token={token}")
+        self.assertEqual(allowed.status_code, 200)
+
+        # Malicious non-image screenshot upload is rejected
+        bad_file = SimpleUploadedFile("shell.php", b"<?php echo 1; ?>", content_type="image/png")
+        bad_sub = self.client.post("/api/v1/payments/submit/", {
+            "order_number": order_number,
+            "access_token": token,
+            "utr_number": "UTR409876543210",
+            "screenshot": bad_file,
+        })
+        self.assertEqual(bad_sub.status_code, 400)
+
+        # Valid UTR + screenshot moves status to PAYMENT_UNDER_REVIEW (never PAID automatically)
+        good_sub = self.client.post("/api/v1/payments/submit/", {
+            "order_number": order_number,
+            "access_token": token,
+            "utr_number": "UTR409876543210",
+            "screenshot": make_test_image(),
+        })
+        self.assertEqual(good_sub.status_code, 201)
+        self.assertEqual(good_sub.data["payment_status"], "PAYMENT_UNDER_REVIEW")
+
+        sub_obj = PaymentSubmission.objects.first()
+        # Private screenshot blocked for anonymous and merchandising role without payment permission
+        self.assertEqual(
+            self.client.get(f"/api/v1/admin/payments/submissions/{sub_obj.id}/screenshot/").status_code, 403
+        )
+        merch_client = APIClient()
+        merch_client.force_authenticate(user=self.merch_user)
+        self.assertEqual(
+            merch_client.get(f"/api/v1/admin/payments/submissions/{sub_obj.id}/screenshot/").status_code, 403
+        )
+        # Allowed for authorized payment verifier admin
+        self.assertEqual(
+            self.admin_client.get(f"/api/v1/admin/payments/submissions/{sub_obj.id}/screenshot/").status_code, 200
+        )
+
+        # Admin approves payment
+        payment = Payment.objects.get(order__order_number=order_number)
+        approve = self.admin_client.post(f"/api/v1/admin/payments/{payment.id}/approve/", {
+            "received_amount": "4005.00",
+            "verified_utr": "UTR409876543210",
+            "notes": "Verified on HDFC statement",
+        }, format="json")
+        self.assertEqual(approve.status_code, 200)
+        self.assertEqual(approve.data["status"], "PAID")
+
+        # Invoice PDF generation works for guest with token
+        inv = self.client.get(f"/api/v1/orders/{order_number}/invoice/?token={token}")
+        self.assertEqual(inv.status_code, 200)
+        self.assertTrue(inv.content.startswith(b"%PDF-"))
+
+        # Second order attempting to reuse already-approved UTR must be rejected
+        checkout2 = dict(checkout_payload, idempotency_key="idem-upi-test-002", coupon_code="")
+        res2 = self.client.post("/api/v1/checkout/", checkout2, format="json")
+        self.assertEqual(res2.status_code, 201)
+        reuse = self.client.post("/api/v1/payments/submit/", {
+            "order_number": res2.data["order_number"],
+            "access_token": res2.data["access_token"],
+            "utr_number": "UTR409876543210",
+        }, format="json")
+        self.assertEqual(reuse.status_code, 400)
+
+        # Payment rejection workflow on second order
+        payment2 = Payment.objects.get(order__order_number=res2.data["order_number"])
+        rej = self.admin_client.post(f"/api/v1/admin/payments/{payment2.id}/reject/", {
+            "reason": "UTR not found in bank statement",
+        }, format="json")
+        self.assertEqual(rej.status_code, 200)
+        self.assertEqual(rej.data["status"], "PAYMENT_REJECTED")
+
+        # Order cancellation releases reserved stock
+        order2 = Order.objects.get(order_number=res2.data["order_number"])
+        stock_before_cancel = Product.objects.get(pk=product.pk).stock_quantity
+        cancel_res = self.admin_client.post(f"/api/v1/admin/orders/{order2.id}/fulfilment/", {
+            "fulfilment_status": "CANCELLED",
+            "note": "Customer requested cancellation",
+        }, format="json")
+        self.assertEqual(cancel_res.status_code, 200)
+        self.assertEqual(Product.objects.get(pk=product.pk).stock_quantity, stock_before_cancel + 1)
+
+        # Manual refund recording on paid order1
+        order1 = Order.objects.get(order_number=order_number)
+        ref = self.admin_client.post(f"/api/v1/admin/orders/{order1.id}/refund/", {
+            "amount": "4005.00",
+            "refund_reference": "REF-UPI-998877",
+            "reason": "Damaged in transit replacement declined",
+        }, format="json")
+        self.assertEqual(ref.status_code, 200)
+        self.assertEqual(ref.data["payment_status"], "REFUNDED")
+
+    def test_cod_order_and_collection_plus_admin_permissions(self):
+        # By default COD is disabled -> checkout with COD must be rejected
+        product = Product.objects.get(slug="botanical-hearth-artisanal-candle-trio")
+        disabled_cod = self.client.post("/api/v1/checkout/", {
+            "idempotency_key": "idem-cod-disabled-001",
+            "customer_name": "Rohan Kulkarni",
+            "customer_email": "rohan@example.com",
+            "customer_phone": "9880011223",
+            "shipping_house_number": "42",
+            "shipping_street": "Koramangala 4th Block",
+            "shipping_city": "Bengaluru",
+            "shipping_state": "Karnataka",
+            "shipping_pincode": "560034",
+            "payment_method": "COD",
+            "terms_accepted": True,
+            "items": [{"item_type": "PRODUCT", "product_id": product.id, "quantity": 1}],
+        }, format="json")
+        self.assertEqual(disabled_cod.status_code, 400)
+
+        # Admin enables COD explicitly -> COD checkout succeeds
+        ps = PaymentSettings.get_solo()
+        ps.cod_enabled = True
+        ps.save()
+        self.addCleanup(lambda: PaymentSettings.objects.filter(pk=ps.pk).update(cod_enabled=False))
+        res = self.client.post("/api/v1/checkout/", {
+            "idempotency_key": "idem-cod-001",
+            "customer_name": "Rohan Kulkarni",
+            "customer_email": "rohan@example.com",
+            "customer_phone": "9880011223",
+            "shipping_house_number": "42",
+            "shipping_street": "Koramangala 4th Block",
+            "shipping_city": "Bengaluru",
+            "shipping_state": "Karnataka",
+            "shipping_pincode": "560034",
+            "payment_method": "COD",
+            "terms_accepted": True,
+            "items": [{"item_type": "PRODUCT", "product_id": product.id, "quantity": 1}],
+        }, format="json")
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(res.data["payment_status"], "COD_PENDING")
+        self.assertEqual(Decimal(res.data["cod_charge"]), Decimal("99.00"))
+
+        # Unauthorized access to admin dashboard blocked
+        self.assertEqual(self.client.get("/api/v1/admin/dashboard/").status_code, 403)
+
+        # Admin confirms COD collection
+        payment = Payment.objects.get(order__order_number=res.data["order_number"])
+        cod_res = self.admin_client.post(f"/api/v1/admin/payments/{payment.id}/collect-cod/", {
+            "collected_amount": res.data["total_amount"],
+            "notes": "Collected by delivery partner",
+        }, format="json")
+        self.assertEqual(cod_res.status_code, 200)
+        self.assertEqual(cod_res.data["status"], "COD_COLLECTED")
+
+        # Admin product creation + image upload
+        cat = Category.objects.first()
+        prod_res = self.admin_client.post("/api/v1/admin/products/", {
+            "title": "Test Heritage Brass Box",
+            "slug": "test-heritage-brass-box",
+            "sku": "MLI-TST-999",
+            "category": cat.id,
+            "description": "Test description",
+            "regular_price": "2500.00",
+            "stock_quantity": 10,
+        }, format="json")
+        self.assertEqual(prod_res.status_code, 201)
+        img_res = self.admin_client.post(f"/api/v1/admin/products/{prod_res.data['id']}/images/", {
+            "image": make_test_image("box.webp", fmt="WEBP"),
+            "alt_text": "Heritage box",
+            "is_featured": True,
+        })
+        self.assertEqual(img_res.status_code, 201)
+
+    def test_shiprocket_mock_lifecycle_and_duplicate_prevention(self):
+        ps = PaymentSettings.get_solo()
+        ps.cod_enabled = True
+        ps.save()
+        self.addCleanup(lambda: PaymentSettings.objects.filter(pk=ps.pk).update(cod_enabled=False))
+        product = Product.objects.get(slug="botanical-hearth-artisanal-candle-trio")
+        checkout_res = self.client.post("/api/v1/checkout/", {
+            "idempotency_key": "idem-sr-001",
+            "customer_name": "Kavya Nair",
+            "customer_email": "kavya@example.com",
+            "customer_phone": "9845099887",
+            "shipping_house_number": "7A",
+            "shipping_street": "Indiranagar 12th Main",
+            "shipping_city": "Bengaluru",
+            "shipping_state": "Karnataka",
+            "shipping_pincode": "560038",
+            "payment_method": "COD",
+            "preferred_delivery_date": "2026-12-20",
+            "terms_accepted": True,
+            "items": [{"item_type": "PRODUCT", "product_id": product.id, "quantity": 1}],
+        }, format="json")
+        self.assertEqual(checkout_res.status_code, 201)
+        order = Order.objects.get(order_number=checkout_res.data["order_number"])
+        self.assertEqual(str(order.preferred_delivery_date), "2026-12-20")
+
+        # 1. COD order must be confirmed before Shiprocket shipment creation
+        unconfirmed = self.admin_client.post(f"/api/v1/admin/shipping/shiprocket/{order.id}/create/")
+        self.assertEqual(unconfirmed.status_code, 400)
+
+        # Confirm COD order first
+        conf = self.admin_client.post(f"/api/v1/admin/orders/{order.id}/fulfilment/", {
+            "fulfilment_status": "CONFIRMED",
+        }, format="json")
+        self.assertEqual(conf.status_code, 200)
+
+        # 2. Serviceability check (mock mode)
+        serv = self.admin_client.post(f"/api/v1/admin/shipping/shiprocket/{order.id}/serviceability/")
+        self.assertEqual(serv.status_code, 200)
+        self.assertTrue(serv.data["serviceable"])
+
+        # 3. Create shipment -> AWB assigned & flagged is_mock=True
+        created = self.admin_client.post(f"/api/v1/admin/shipping/shiprocket/{order.id}/create/")
+        self.assertEqual(created.status_code, 200)
+        self.assertEqual(created.data["provider"], "SHIPROCKET")
+        self.assertTrue(created.data["is_mock"])
+        self.assertTrue(created.data["awb_code"].startswith("AWB"))
+
+        # 4. Duplicate shipment creation must be blocked
+        dup = self.admin_client.post(f"/api/v1/admin/shipping/shiprocket/{order.id}/create/")
+        self.assertEqual(dup.status_code, 400)
+
+        # 5. Generate label, schedule pickup, sync tracking, webhook idempotency, cancel
+        self.assertEqual(self.admin_client.post(f"/api/v1/admin/shipping/shiprocket/{order.id}/label/").status_code, 200)
+        pickup = self.admin_client.post(f"/api/v1/admin/shipping/shiprocket/{order.id}/pickup/")
+        self.assertEqual(pickup.status_code, 200)
+        self.assertEqual(pickup.data["shiprocket_status"], "PICKUP_SCHEDULED")
+        track = self.admin_client.post(f"/api/v1/admin/shipping/shiprocket/{order.id}/track/")
+        self.assertEqual(track.status_code, 200)
+        self.assertEqual(track.data["shiprocket_status"], "IN_TRANSIT")
+
+        # Duplicate webhook ignored safely
+        wh1 = self.client.post("/api/v1/shipping/shiprocket/webhook/", {
+            "awb": created.data["awb_code"], "current_status": "IN_TRANSIT",
+        }, format="json")
+        self.assertEqual(wh1.status_code, 200)
+        self.assertTrue(wh1.data.get("duplicate_ignored"))
+
+        cancel = self.admin_client.post(f"/api/v1/admin/shipping/shiprocket/{order.id}/cancel/")
+        self.assertEqual(cancel.status_code, 200)
+        self.assertEqual(cancel.data["shiprocket_status"], "CANCELLED")
+
+    def test_complete_product_crud_safe_delete_state_machine_and_health(self):
+        # Health check
+        h = self.client.get("/api/v1/health/")
+        self.assertEqual(h.status_code, 200)
+        self.assertEqual(h.json()["status"], "ok")
+
+        # Create, Edit, Duplicate, Publish/Unpublish, Image Upload & Delete, Safe Delete
+        cat = Category.objects.first()
+        create = self.admin_client.post("/api/v1/admin/products/", {
+            "title": "Artisanal Mysore Candle Box",
+            "slug": "artisanal-mysore-candle-box",
+            "sku": "MLI-CRUD-01",
+            "category": cat.id,
+            "description": "Hand-poured soy candle set.",
+            "regular_price": "2200.00",
+            "discount_price": "1890.00",
+            "stock_quantity": 15,
+            "weight_grams": 900,
+            "length_cm": "28.00",
+            "breadth_cm": "22.00",
+            "height_cm": "10.00",
+            "is_active": True,
+        }, format="json")
+        self.assertEqual(create.status_code, 201)
+        pid = create.data["id"]
+
+        # Edit
+        edit = self.admin_client.patch(f"/api/v1/admin/products/{pid}/", {
+            "title": "Artisanal Mysore Candle Box (Updated)",
+            "stock_quantity": 20,
+        }, format="json")
+        self.assertEqual(edit.status_code, 200)
+        self.assertEqual(edit.data["stock_quantity"], 20)
+
+        # Upload image & delete image
+        img_up = self.admin_client.post(f"/api/v1/admin/products/{pid}/images/", {
+            "image": make_test_image("c.webp", fmt="WEBP"),
+            "is_featured": True,
+        })
+        self.assertEqual(img_up.status_code, 201)
+        img_del = self.admin_client.delete(f"/api/v1/admin/products/{pid}/images/{img_up.data['id']}/")
+        self.assertEqual(img_del.status_code, 200)
+
+        # Duplicate & Unpublish/Publish
+        dup = self.admin_client.post(f"/api/v1/admin/products/{pid}/duplicate/")
+        self.assertEqual(dup.status_code, 201)
+        self.assertFalse(dup.data["is_active"])
+        pub = self.admin_client.post(f"/api/v1/admin/products/{dup.data['id']}/publish/")
+        self.assertTrue(pub.data["is_active"])
+
+        # Safe delete unreferenced clone -> permanently deleted
+        del_unref = self.admin_client.delete(f"/api/v1/admin/products/{dup.data['id']}/")
+        self.assertEqual(del_unref.status_code, 200)
+        self.assertTrue(del_unref.data["deleted"])
+
+        # Place unverified UPI order on original product -> verify cannot ship unverified UPI order & safe delete archives instead of hard delete
+        ord_res = self.client.post("/api/v1/checkout/", {
+            "idempotency_key": "idem-crud-guard-01",
+            "customer_name": "Priya Menon",
+            "customer_email": "priya@example.com",
+            "customer_phone": "9845055443",
+            "shipping_house_number": "12",
+            "shipping_street": "Jayanagar",
+            "shipping_city": "Bengaluru",
+            "shipping_state": "Karnataka",
+            "shipping_pincode": "560038",
+            "payment_method": "UPI_QR",
+            "terms_accepted": True,
+            "items": [{"item_type": "PRODUCT", "product_id": pid, "quantity": 1}],
+        }, format="json")
+        self.assertEqual(ord_res.status_code, 201)
+        order_obj = Order.objects.get(order_number=ord_res.data["order_number"])
+
+        # Unverified prepaid UPI order cannot be packed/shipped
+        self.admin_client.post(f"/api/v1/admin/orders/{order_obj.id}/fulfilment/", {"fulfilment_status": "CONFIRMED"}, format="json")
+        self.admin_client.post(f"/api/v1/admin/orders/{order_obj.id}/fulfilment/", {"fulfilment_status": "PROCESSING"}, format="json")
+        blocked_pack = self.admin_client.post(f"/api/v1/admin/orders/{order_obj.id}/fulfilment/", {"fulfilment_status": "PACKED"}, format="json")
+        self.assertEqual(blocked_pack.status_code, 400)
+
+        # Safe delete on referenced product -> soft archived, NOT hard deleted
+        del_ref = self.admin_client.delete(f"/api/v1/admin/products/{pid}/")
+        self.assertEqual(del_ref.status_code, 200)
+        self.assertFalse(del_ref.data["deleted"])
+        self.assertTrue(del_ref.data["archived"])
+        self.assertTrue(Product.objects.filter(pk=pid, is_archived=True).exists())
+
+    def test_manual_delhivery_and_shiprocket_shipments_private_pickup_and_upi_guard(self):
+        # 1. Private pickup settings are admin-only and never exposed in public site-settings
+        self.assertEqual(self.client.get("/api/v1/admin/settings/shipping/").status_code, 403)
+        pub_settings = self.client.get("/api/v1/site-settings/")
+        self.assertEqual(pub_settings.status_code, 200)
+        self.assertNotIn("Sobha Dream Gardens", str(pub_settings.data))
+        self.assertNotIn("Pooja Murgod", str(pub_settings.data))
+
+        # Admin can read and update private pickup & mode settings
+        adm_set = self.admin_client.patch("/api/v1/admin/settings/shipping/", {
+            "pickup_contact_name": "Pooja Murgod",
+            "pickup_phone": "6360746618",
+            "pickup_address": "8118, 8B Wing, 11th Floor, Sobha Dream Gardens, Bellahalli",
+            "pickup_city": "Bangalore",
+            "pickup_state": "Karnataka",
+            "pickup_pincode": "560064",
+            "default_shipping_mode": "MANUAL_DIRECT_COURIER",
+            "preferred_courier": "Delhivery",
+        }, format="json")
+        self.assertEqual(adm_set.status_code, 200)
+        self.assertEqual(adm_set.data["preferred_courier"], "Delhivery")
+
+        # 2. Unconfigured UPI ID rejects payable UPI checkout
+        ps = PaymentSettings.get_solo()
+        orig_upi = ps.merchant_upi_id
+        ps.merchant_upi_id = ""
+        ps.save()
+        product = Product.objects.get(slug="botanical-hearth-artisanal-candle-trio")
+        no_upi = self.client.post("/api/v1/checkout/", {
+            "idempotency_key": "idem-no-upi-001",
+            "customer_name": "Meera Iyer",
+            "customer_email": "meera@example.com",
+            "customer_phone": "9845011999",
+            "shipping_house_number": "9",
+            "shipping_street": "MG Road",
+            "shipping_city": "Bengaluru",
+            "shipping_state": "Karnataka",
+            "shipping_pincode": "560038",
+            "payment_method": "UPI_QR",
+            "terms_accepted": True,
+            "items": [{"item_type": "PRODUCT", "product_id": product.id, "quantity": 1}],
+        }, format="json")
+        self.assertEqual(no_upi.status_code, 400)
+        ps.merchant_upi_id = orig_upi
+        ps.save()
+
+        # 3. Create two UPI orders, verify unpaid order cannot be dispatched manually
+        def create_paid_order(idem):
+            r = self.client.post("/api/v1/checkout/", {
+                "idempotency_key": idem,
+                "customer_name": "Divya Shetty",
+                "customer_email": "divya@example.com",
+                "customer_phone": "9845022334",
+                "shipping_house_number": "18",
+                "shipping_street": "Whitefield",
+                "shipping_city": "Bengaluru",
+                "shipping_state": "Karnataka",
+                "shipping_pincode": "560038",
+                "payment_method": "UPI_QR",
+                "terms_accepted": True,
+                "items": [{"item_type": "PRODUCT", "product_id": product.id, "quantity": 1}],
+            }, format="json")
+            self.assertEqual(r.status_code, 201)
+            return Order.objects.get(order_number=r.data["order_number"]), r.data["access_token"]
+
+        order1, token1 = create_paid_order("idem-manual-ship-001")
+        # Unpaid UPI order blocked from manual dispatch
+        unpaid_ship = self.admin_client.post(f"/api/v1/admin/shipping/manual/{order1.id}/", {
+            "provider": "MANUAL_DIRECT_COURIER",
+            "courier_name": "Delhivery",
+            "tracking_number": "DLV9988776655",
+            "shipment_status": "SHIPPED",
+        }, format="json")
+        self.assertEqual(unpaid_ship.status_code, 400)
+
+        # Approve payment for order1
+        pay1 = Payment.objects.get(order=order1)
+        self.admin_client.post(f"/api/v1/admin/payments/{pay1.id}/approve/", {
+            "received_amount": str(order1.total_amount),
+            "verified_utr": "UTR112233445566",
+        }, format="json")
+
+        # Reject invalid tracking URL scheme (javascript:/http)
+        bad_url = self.admin_client.post(f"/api/v1/admin/shipping/manual/{order1.id}/", {
+            "provider": "MANUAL_DIRECT_COURIER",
+            "courier_name": "Delhivery",
+            "tracking_number": "DLV9988776655",
+            "tracking_url": "javascript:alert(1)",
+            "shipment_status": "SHIPPED",
+        }, format="json")
+        self.assertEqual(bad_url.status_code, 400)
+
+        # Valid manual Delhivery shipment auto-generates HTTPS tracking URL and updates customer tracking
+        ok_ship = self.admin_client.post(f"/api/v1/admin/shipping/manual/{order1.id}/", {
+            "provider": "MANUAL_DIRECT_COURIER",
+            "courier_name": "Delhivery",
+            "tracking_number": "DLV9988776655",
+            "shipping_charge_actual": "120.00",
+            "shipment_date": "2026-12-09",
+            "estimated_delivery_date": "2026-12-12",
+            "shipment_status": "SHIPPED",
+        }, format="json")
+        self.assertEqual(ok_ship.status_code, 200)
+        self.assertEqual(ok_ship.data["courier_name"], "Delhivery")
+        self.assertTrue(ok_ship.data["tracking_url"].startswith("https://www.delhivery.com/"))
+
+        # Customer tracking endpoint returns new shipment fields
+        track_view = self.client.get(f"/api/v1/orders/{order1.order_number}/?token={token1}")
+        self.assertEqual(track_view.status_code, 200)
+        self.assertEqual(track_view.data["shipment"]["tracking_number"], "DLV9988776655")
+        self.assertEqual(track_view.data["shipment"]["shipment_status"], "SHIPPED")
+
+        # Duplicate AWB across another paid order must be rejected
+        order2, _ = create_paid_order("idem-manual-ship-002")
+        pay2 = Payment.objects.get(order=order2)
+        self.admin_client.post(f"/api/v1/admin/payments/{pay2.id}/approve/", {
+            "received_amount": str(order2.total_amount),
+            "verified_utr": "UTR223344556677",
+        }, format="json")
+        dup_awb = self.admin_client.post(f"/api/v1/admin/shipping/manual/{order2.id}/", {
+            "provider": "MANUAL_SHIPROCKET",
+            "courier_name": "Delhivery",
+            "tracking_number": "DLV9988776655",
+            "shipment_status": "SHIPPED",
+        }, format="json")
+        self.assertEqual(dup_awb.status_code, 400)
+
+        # Unique AWB for Manual Shiprocket succeeds
+        sr_manual = self.admin_client.post(f"/api/v1/admin/shipping/manual/{order2.id}/", {
+            "provider": "MANUAL_SHIPROCKET",
+            "courier_name": "Delhivery",
+            "tracking_number": "SRM5544332211",
+            "shiprocket_order_id": "SR-ORD-8899",
+            "shipment_status": "IN_TRANSIT",
+        }, format="json")
+        self.assertEqual(sr_manual.status_code, 200)
+        self.assertEqual(sr_manual.data["provider"], "MANUAL_SHIPROCKET")
+
+        # Admin shipments dashboard returns overview counts
+        dash = self.admin_client.get("/api/v1/admin/shipping/shipments/")
+        self.assertEqual(dash.status_code, 200)
+        self.assertIn("counts", dash.data)
+        self.assertGreaterEqual(dash.data["counts"]["in_transit"], 1)
