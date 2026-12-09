@@ -29,6 +29,7 @@ export interface WebsiteSettings {
   shipping_info_summary: string
   show_wedding_catalogue?: boolean
   show_corporate_catalogue?: boolean
+  show_event_hospitality_segment?: boolean
   wedding_catalogue_url?: string
   corporate_catalogue_url?: string
   default_seo_title: string
@@ -121,7 +122,7 @@ export interface Product {
   effective_price: string | null
   discount_percent: number
   is_quotation_only?: boolean
-  catalogue_segment?: 'STANDARD' | 'WEDDING' | 'CORPORATE'
+  catalogue_segment?: 'STANDARD' | 'WEDDING' | 'CORPORATE' | 'EVENT_HOSPITALITY'
   catalogue_source_key?: string
   stock_quantity: number
   low_stock_threshold: number

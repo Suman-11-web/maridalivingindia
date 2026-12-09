@@ -16,6 +16,7 @@ const OrderPaymentPage = lazy(() => import('./pages/OrderPaymentPage').then((m) 
 const TrackOrderPage = lazy(() => import('./pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage })))
 const CorporateGiftingPage = lazy(() => import('./pages/CorporateGiftingPage').then((m) => ({ default: m.CorporateGiftingPage })))
 const WeddingGiftingPage = lazy(() => import('./pages/WeddingGiftingPage').then((m) => ({ default: m.WeddingGiftingPage })))
+const EventHospitalityPage = lazy(() => import('./pages/EventHospitalityPage').then((m) => ({ default: m.EventHospitalityPage })))
 const ContactPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.ContactPage })))
 const ContentPageView = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.ContentPageView })))
 const NotFoundPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.NotFoundPage })))
@@ -32,6 +33,7 @@ const AdminPaymentSettingsPage = lazy(() => import('./admin/AdminBusinessCmsSyst
 const AdminWebsiteSettingsPage = lazy(() => import('./admin/AdminBusinessCmsSystemPage').then((m) => ({ default: m.AdminWebsiteSettingsPage })))
 const AdminReportsPage = lazy(() => import('./admin/AdminBusinessCmsSystemPage').then((m) => ({ default: m.AdminReportsPage })))
 const AdminShippingDashboardPage = lazy(() => import('./admin/AdminShippingDashboardPage').then((m) => ({ default: m.AdminShippingDashboardPage })))
+const AdminEnquiriesPage = lazy(() => import('./admin/AdminEnquiriesPage').then((m) => ({ default: m.AdminEnquiriesPage })))
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -74,6 +76,7 @@ export function App() {
               <Route path="/track-order" element={<TrackOrderPage />} />
               <Route path="/corporate-gifting" element={<CorporateGiftingPage />} />
               <Route path="/wedding-gifting" element={<WeddingGiftingPage />} />
+              <Route path="/event-hospitality-gifting" element={<EventHospitalityPage />} />
               <Route path="/about" element={<ContentPageView forcedSlug="about" />} />
               <Route path="/faq" element={<ContentPageView forcedSlug="faq" />} />
               <Route path="/legal/:slug" element={<ContentPageView />} />
@@ -190,65 +193,9 @@ export function App() {
                   />
                 }
               />
-              <Route
-                path="enquiries/corporate"
-                element={
-                  <AdminSimpleResourcePage
-                    key="corporate-enquiries"
-                    title="Corporate Enquiries"
-                    endpoint="/admin/enquiries/corporate/"
-                    allowEdit
-                    columns={[
-                      { key: 'company_name', label: 'Company' },
-                      { key: 'customer_name', label: 'Contact' },
-                      { key: 'selected_collection', label: 'Collection' },
-                      { key: 'phone', label: 'Phone' },
-                      { key: 'required_quantity', label: 'Qty' },
-                      { key: 'estimated_budget', label: 'Budget' },
-                      { key: 'status', label: 'Status' },
-                    ]}
-                    fields={[
-                      { key: 'selected_collection', label: 'Selected Collection' },
-                      { key: 'status', label: 'Enquiry Status', type: 'select', options: [{ value: 'NEW', label: 'New' }, { value: 'CONTACTED', label: 'Contacted' }, { value: 'QUOTATION_SENT', label: 'Quotation Sent' }, { value: 'CONFIRMED', label: 'Confirmed' }, { value: 'CLOSED', label: 'Closed' }] },
-                      { key: 'quotation_amount', label: 'Quotation Amount (₹)', type: 'number' },
-                      { key: 'custom_branding_requirements', label: 'Branding Requirements', type: 'textarea' },
-                      { key: 'additional_message', label: 'Customer Brief', type: 'textarea' },
-                      { key: 'admin_notes', label: 'Internal Notes & Response Log', type: 'textarea' },
-                    ]}
-                  />
-                }
-              />
-              <Route
-                path="enquiries/wedding"
-                element={
-                  <AdminSimpleResourcePage
-                    key="wedding-enquiries"
-                    title="Wedding Enquiries"
-                    endpoint="/admin/enquiries/wedding/"
-                    allowEdit
-                    columns={[
-                      { key: 'customer_name', label: 'Name' },
-                      { key: 'selected_collection', label: 'Collection' },
-                      { key: 'event_type', label: 'Event' },
-                      { key: 'event_city', label: 'City' },
-                      { key: 'required_quantity', label: 'Qty' },
-                      { key: 'preferred_color_theme', label: 'Theme' },
-                      { key: 'status', label: 'Status' },
-                    ]}
-                    fields={[
-                      { key: 'selected_collection', label: 'Selected Collection' },
-                      { key: 'preferred_color_theme', label: 'Preferred Colour Theme' },
-                      { key: 'packaging_preferences', label: 'Packaging Preferences' },
-                      { key: 'greeting_card_requirements', label: 'Greeting Card Requirements' },
-                      { key: 'status', label: 'Enquiry Status', type: 'select', options: [{ value: 'NEW', label: 'New' }, { value: 'CONTACTED', label: 'Contacted' }, { value: 'QUOTATION_SENT', label: 'Quotation Sent' }, { value: 'CONFIRMED', label: 'Confirmed' }, { value: 'CLOSED', label: 'Closed' }] },
-                      { key: 'quotation_amount', label: 'Quotation Amount (₹)', type: 'number' },
-                      { key: 'customisation_preferences', label: 'Customisation Preferences', type: 'textarea' },
-                      { key: 'additional_message', label: 'Customer Brief', type: 'textarea' },
-                      { key: 'admin_notes', label: 'Internal Notes & Response Log', type: 'textarea' },
-                    ]}
-                  />
-                }
-              />
+              <Route path="enquiries" element={<AdminEnquiriesPage initialSegment="ALL" />} />
+              <Route path="enquiries/corporate" element={<AdminEnquiriesPage initialSegment="CORPORATE" />} />
+              <Route path="enquiries/wedding" element={<AdminEnquiriesPage initialSegment="WEDDING" />} />
               <Route
                 path="enquiries/contact"
                 element={

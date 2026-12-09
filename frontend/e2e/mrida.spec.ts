@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const SHOTS_DIR = path.resolve(process.cwd(), 'e2e/screenshots')
+const SHOTS_DIR = path.resolve(process.cwd(), process.env.E2E_SHOTS_DIR || 'e2e/screenshots')
 fs.mkdirSync(SHOTS_DIR, { recursive: true })
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL || 'e2e_admin@mrida.local'
@@ -33,8 +33,6 @@ test.describe('Mrida Living India — Full E2E Browser & Responsive Audit', () =
     for (const vp of viewports) {
       await page.setViewportSize({ width: vp.width, height: vp.height })
       await page.goto('/', { waitUntil: 'networkidle' })
-      // Skip intro loader if visible
-      await page.waitForTimeout(1300)
 
       await expect(page.getByRole('heading', { level: 1 })).toContainText('Your Vision')
 
@@ -42,18 +40,33 @@ test.describe('Mrida Living India — Full E2E Browser & Responsive Audit', () =
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       expect(overflow, `Horizontal overflow at ${vp.width}px`).toBeLessThanOrEqual(2)
 
-      // Scroll through page so lazy images load
+      // Scroll through page so lazy images trigger & wait for all images to finish decoding
       await page.evaluate(async () => {
-        for (let y = 0; y < document.body.scrollHeight; y += 500) {
+        for (let y = 0; y <= document.body.scrollHeight; y += 400) {
           window.scrollTo(0, y)
-          await new Promise((r) => setTimeout(r, 100))
+          await new Promise((r) => setTimeout(r, 120))
         }
         window.scrollTo(0, 0)
       })
-      await page.waitForTimeout(400)
 
-      // Verify all 8 required homepage images loaded cleanly
+      // Verify all required homepage images loaded cleanly (poll briefly for lazy WebP decoding)
       if (vp.width === 1440) {
+        await expect
+          .poll(
+            async () =>
+              page.evaluate(() =>
+                Array.from(document.querySelectorAll('img'))
+                  .filter((im) => !im.complete || im.naturalWidth === 0)
+                  .map((im) => ({
+                    src: im.getAttribute('src'),
+                    complete: im.complete,
+                    naturalWidth: im.naturalWidth,
+                  }))
+              ),
+            { timeout: 10000, message: 'Waiting for all homepage images to finish loading' }
+          )
+          .toEqual([])
+
         const imgReport = await page.evaluate(() =>
           Array.from(document.querySelectorAll('img')).map((im) => ({
             src: im.getAttribute('src'),
@@ -61,8 +74,6 @@ test.describe('Mrida Living India — Full E2E Browser & Responsive Audit', () =
             naturalWidth: im.naturalWidth,
           }))
         )
-        const broken = imgReport.filter((i) => !i.complete || i.naturalWidth === 0)
-        expect(broken, `Broken images found: ${JSON.stringify(broken)}`).toEqual([])
 
         const required = [
           '/images/brand/mrida-lotus-mark.webp',
@@ -85,7 +96,7 @@ test.describe('Mrida Living India — Full E2E Browser & Responsive Audit', () =
     expect(failedApi, `Failed API calls: ${failedApi.join('; ')}`).toEqual([])
   })
 
-  test('2. Admin login, complete Products CRUD (create with mandatory primary + optional images, edit, publish, duplicate, safe delete), and storefront visibility', async ({ page }) => {
+  test('2. Admin login, complete Products CRUD (description + What\'s Included, mandatory primary + optional images, edit, publish, duplicate, safe delete), and storefront visibility', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     // Unauthorized redirect check
     await page.goto('/admin', { waitUntil: 'networkidle' })
@@ -102,40 +113,42 @@ test.describe('Mrida Living India — Full E2E Browser & Responsive Audit', () =
     await page.click('a[href="/admin/products"]')
     await expect(page.getByRole('heading', { name: 'Products Catalogue' })).toBeVisible()
 
-    // Create a temporary E2E product with 1 mandatory primary image + 1 optional additional image
-    await page.click('button:has-text("Add Product")')
-    const modal = page.locator('form')
-    await modal.locator('input').nth(0).fill('E2E Luxury Saffron Hamper')
-    await modal.locator('input').nth(2).fill('MLI-E2E-101')
-    await modal.locator('input').nth(3).fill('Short editorial description for E2E test')
-    await modal.locator('textarea').fill('Full handcrafted saffron and candle hamper description for automated E2E testing.')
-    await modal.locator('input[type="number"]').nth(0).fill('3500')
-    await modal.locator('input[type="number"]').nth(1).fill('2990')
-    await modal.locator('input[type="number"]').nth(2).fill('15')
+    // Create a temporary E2E product with explicit accessible labels & test IDs
+    await page.getByRole('button', { name: 'Add Product' }).click()
+    await page.getByLabel('Product Name *').fill('E2E Luxury Saffron Hamper')
+    await page.getByLabel('Unique SKU *').fill('MLI-E2E-101')
+    await page.getByLabel('Short Description').fill('Short editorial description for E2E test')
+    await page.getByTestId('product-description-input').fill('Full handcrafted saffron and candle hamper description for automated E2E testing.')
+    await page.getByTestId('product-whats-included-input').fill('Kashmiri saffron jar\nHand-poured botanical soy candle\nPersonalised keepsake card')
+    await page.getByTestId('product-regular-price-input').fill('3500')
+    await page.getByTestId('product-discount-price-input').fill('2990')
+    await page.getByTestId('product-stock-quantity-input').fill('15')
 
     // Upload mandatory primary image & optional gallery image
     const primaryImgPath = path.resolve(process.cwd(), 'public/images/wedding-hampers.webp')
     const optionalImgPath = path.resolve(process.cwd(), 'public/images/bridesmaid-hampers.webp')
-    await page.locator('[data-testid="primary-image-input"]').setInputFiles(primaryImgPath)
-    await page.locator('[data-testid="additional-images-input"]').setInputFiles(optionalImgPath)
+    await page.getByTestId('primary-image-input').setInputFiles(primaryImgPath)
+    await page.getByTestId('additional-images-input').setInputFiles(optionalImgPath)
 
-    await modal.locator('button[type="submit"]').click()
+    await page.getByRole('button', { name: 'Create Product' }).click()
     await expect(page.getByText(/Created "E2E Luxury Saffron Hamper" with 2 product images/)).toBeVisible()
     await page.screenshot({ path: path.join(SHOTS_DIR, 'admin-products-1440.png'), fullPage: false })
 
     // Close modal & verify it appears in table using scoped row locator
-    await page.click('button[aria-label="Close"]')
+    await page.getByRole('button', { name: 'Close' }).click()
     const productRow = page.locator('tbody tr', { hasText: 'E2E Luxury Saffron Hamper' }).first()
     await expect(productRow).toBeVisible()
     await expect(productRow.getByText('Published')).toBeVisible()
 
-    // Test Edit workflow
+    // Test Edit workflow — update BOTH Full Description and What's Included + Stock
     await productRow.locator('button[title="Edit"]').click()
     await expect(page.getByRole('heading', { name: /Edit Product — E2E Luxury Saffron Hamper/ })).toBeVisible()
-    await page.locator('form input[type="number"]').nth(2).fill('20')
-    await page.locator('form button[type="submit"]').click()
+    await page.getByTestId('product-description-input').fill('Updated handcrafted saffron & gold-foil luxury hamper curated for E2E verification.')
+    await page.getByTestId('product-whats-included-input').fill('Kashmiri saffron jar\nHand-poured botanical soy candle\nArtisanal dark chocolate bar\nPersonalised keepsake card')
+    await page.getByTestId('product-stock-quantity-input').fill('20')
+    await page.getByRole('button', { name: 'Save Changes' }).click()
     await expect(page.getByText(/Saved changes to "E2E Luxury Saffron Hamper"/)).toBeVisible()
-    await page.click('button[aria-label="Close"]')
+    await page.getByRole('button', { name: 'Close' }).click()
 
     // Test Duplicate & Safe Delete on the clone
     await productRow.locator('button[title="Duplicate"]').click()
@@ -152,15 +165,20 @@ test.describe('Mrida Living India — Full E2E Browser & Responsive Audit', () =
     await productRow.locator('button[title="Publish"]').click()
     await expect(productRow.getByText('Published')).toBeVisible()
 
-    // Verify immediate storefront visibility without code changes
+    // Verify immediate storefront visibility + BOTH Full Description and What's Included on Product Detail page
     await page.goto('/shop?search=Saffron', { waitUntil: 'networkidle' })
-    await expect(page.locator('main').getByText('E2E Luxury Saffron Hamper').first()).toBeVisible()
+    const cardLink = page.locator('main').getByText('E2E Luxury Saffron Hamper').first()
+    await expect(cardLink).toBeVisible()
+    await cardLink.click()
+    await expect(page).toHaveURL(/\/product\/e2e-luxury-saffron-hamper/)
+    await expect(page.getByText('Updated handcrafted saffron & gold-foil luxury hamper curated for E2E verification.')).toBeVisible()
+    await expect(page.getByText('Kashmiri saffron jar')).toBeVisible()
+    await expect(page.getByText('Artisanal dark chocolate bar')).toBeVisible()
   })
 
   test('3. Customer journey: Product Details, Wishlist, Cart, Coupon, Guest UPI Checkout, UTR Submission & Order Tracking', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/shop', { waitUntil: 'networkidle' })
-    await page.waitForTimeout(1200)
 
     // Open product detail
     await page.getByText('Royal Ivory Wedding Trousseau Hamper').first().click()
@@ -226,49 +244,68 @@ test.describe('Mrida Living India — Full E2E Browser & Responsive Audit', () =
   test('4. Seven-step Build Your Own Hamper flow', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/build-your-hamper', { waitUntil: 'networkidle' })
-    await page.waitForTimeout(1200)
 
     await expect(page.getByRole('heading', { name: 'Build Your Own Hamper' })).toBeVisible()
     await page.screenshot({ path: path.join(SHOTS_DIR, 'hamper-builder-1440.png'), fullPage: false })
 
     // Step 1 -> Step 2
-    await page.click('button:has-text("Choose Hamper Box")')
+    await page.getByRole('button', { name: 'Choose Hamper Box' }).click()
     // Select Petite Keepsake Box (min 2 items)
     await page.getByText('Petite Keepsake Box').click()
-    await page.click('button:has-text("Continue to Items")')
+    await page.getByRole('button', { name: 'Continue to Items' }).click()
 
     // Step 3: Add 2 items
     const plusBtns = page.locator('button:has(svg.lucide-plus)')
     await plusBtns.nth(0).click()
     await plusBtns.nth(1).click()
-    await page.click('button:has-text("Continue to Packaging")')
+    await page.getByRole('button', { name: 'Continue to Packaging' }).click()
 
     // Step 4 -> Step 5 -> Step 6 -> Step 7
-    await page.click('button:has-text("Add Personal Note")')
+    await page.getByRole('button', { name: 'Add Personal Note' }).click()
     await page.fill('input[placeholder*="Recipient Name"]', 'Meera & Karthik')
-    await page.click('button:has-text("Review Hamper")')
-    await page.click('button:has-text("Verify Pricing & Continue")')
+    await page.getByRole('button', { name: 'Review Hamper' }).click()
+    await page.getByRole('button', { name: 'Verify Pricing & Continue' }).click()
     await expect(page.getByText(/Server-Verified Total/)).toBeVisible()
-    await page.click('button:has-text("Add to Bag")')
+    await page.getByRole('button', { name: 'Add to Bag' }).click()
     await expect(page).toHaveURL(/\/cart/)
   })
 
-  test('5. Corporate & Wedding bulk enquiry submissions', async ({ page }) => {
+  test('5. Dedicated Corporate & Wedding bulk enquiry submissions with estimated total budget & hidden Event/Hospitality segment', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
+    const futureDate = '2027-02-15'
+
+    // Corporate bulk enquiry + Request Bulk Quote preselection
     await page.goto('/corporate-gifting', { waitUntil: 'networkidle' })
-    await page.fill('input[placeholder="Your Name *"]', 'Vikram Desai')
-    await page.fill('input[placeholder="Company Name *"]', 'Deccan Ventures Pvt Ltd')
-    await page.fill('input[placeholder="Work Email *"]', 'vikram@deccan.example')
-    await page.fill('input[placeholder="Phone Number *"]', '9845099111')
-    await page.click('button:has-text("Submit Corporate Enquiry")')
+    await page.locator('article', { hasText: 'A Signature Everyday Set' }).getByRole('button', { name: 'Request Bulk Quote' }).click()
+    await expect(page.getByLabel('Selected Gifting Collection')).toHaveValue('A Signature Everyday Set')
+    await page.getByLabel('Full Name *').fill('Vikram Desai')
+    await page.getByLabel('Company Name *').fill('Deccan Ventures Pvt Ltd')
+    await page.getByLabel('Work Email Address *').fill('vikram@deccan.example')
+    await page.getByLabel('Phone Number *').fill('9845099111')
+    await page.getByLabel('Required Quantity *').fill('100')
+    await page.getByLabel('Budget per Hamper (₹) *').fill('2000')
+    await page.getByLabel('Preferred Delivery Date').fill(futureDate)
+    await expect(page.getByTestId('corporate-estimated-total')).toContainText('2,00,000')
+    await page.getByRole('button', { name: 'Submit Corporate Enquiry' }).click()
     await expect(page.getByText('Enquiry Received')).toBeVisible()
 
+    // Wedding bulk enquiry + Request Bulk Quote preselection
     await page.goto('/wedding-gifting', { waitUntil: 'networkidle' })
-    await page.fill('input[placeholder="Your Name *"]', 'Nandini Rao')
-    await page.fill('input[placeholder="Email *"]', 'nandini@example.com')
-    await page.fill('input[placeholder="Phone / WhatsApp *"]', '9845099222')
-    await page.fill('input[placeholder="Event City *"]', 'Hyderabad')
-    await page.click('button:has-text("Submit Wedding Enquiry")')
+    await page.locator('article', { hasText: 'The Bridesmaid Box' }).getByRole('button', { name: 'Request Bulk Quote' }).click()
+    await expect(page.getByLabel('Selected Gifting Collection')).toHaveValue(/The Bridesmaid Box/)
+    await page.getByLabel('Full Name *').fill('Nandini Rao')
+    await page.getByLabel('Email Address *').fill('nandini@example.com')
+    await page.getByLabel('Phone / WhatsApp Number *').fill('9845099222')
+    await page.getByLabel('Event Location (City) *').fill('Hyderabad')
+    await page.getByLabel('Required Quantity *').fill('60')
+    await page.getByLabel('Budget per Hamper (₹) *').fill('1000')
+    await page.getByLabel('Preferred Delivery Date').fill(futureDate)
+    await expect(page.getByTestId('wedding-estimated-total')).toContainText('60,000')
+    await page.getByRole('button', { name: 'Submit Wedding Enquiry' }).click()
     await expect(page.getByText('Wedding Enquiry Received')).toBeVisible()
+
+    // Unpublished Event & Hospitality segment route remains hidden (renders NotFoundPage)
+    await page.goto('/event-hospitality-gifting', { waitUntil: 'networkidle' })
+    await expect(page.getByText('Page Not Found')).toBeVisible()
   })
 })

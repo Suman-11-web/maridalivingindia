@@ -44,6 +44,8 @@ from apps.cms.views import (
 from apps.coupons.views import AdminCouponViewSet, PublicCouponValidateView
 from apps.customers.views import AdminCustomerViewSet
 from apps.enquiries.views import (
+    AdminBulkEnquiryExportCSVView,
+    AdminBulkEnquiryListView,
     AdminContactEnquiryViewSet,
     AdminCorporateEnquiryViewSet,
     AdminWeddingEnquiryViewSet,
@@ -163,6 +165,8 @@ api_v1_patterns = [
     path("admin/settings/payment/", AdminPaymentSettingsView.as_view(), name="admin-payment-settings"),
     path("admin/settings/shipping/", AdminShippingSettingsView.as_view(), name="admin-shipping-settings"),
     path("admin/settings/website/", AdminWebsiteSettingsView.as_view(), name="admin-website-settings"),
+    path("admin/enquiries/bulk/", AdminBulkEnquiryListView.as_view(), name="admin-bulk-enquiries-list"),
+    path("admin/enquiries/bulk/export-csv/", AdminBulkEnquiryExportCSVView.as_view(), name="admin-bulk-enquiries-export"),
     path("admin/reports/export/", AdminReportExportView.as_view(), name="admin-report-export"),
     path("admin/activity-logs/", AdminActivityLogListView.as_view(), name="admin-activity-logs"),
     path("admin/shipping/shipments/", AdminShipmentListView.as_view(), name="admin-shipments-list"),

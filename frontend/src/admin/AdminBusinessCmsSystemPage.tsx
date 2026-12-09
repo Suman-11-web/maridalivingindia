@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Download, KeyRound, Save } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Download, ExternalLink, KeyRound, Save } from 'lucide-react'
 import { apiRequest, getApiBase } from '../services/api'
 
 export function AdminPaymentSettingsPage() {
@@ -73,6 +73,7 @@ export function AdminPaymentSettingsPage() {
 }
 
 export function AdminWebsiteSettingsPage() {
+  const queryClient = useQueryClient()
   const { data, refetch } = useQuery({
     queryKey: ['admin-web-settings'],
     queryFn: () => apiRequest('/admin/settings/website/'),
@@ -80,39 +81,67 @@ export function AdminWebsiteSettingsPage() {
   const [form, setForm] = useState<any>({})
   const [weddingPdf, setWeddingPdf] = useState<File | null>(null)
   const [corporatePdf, setCorporatePdf] = useState<File | null>(null)
+  const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState('')
+  const [errorMsg, setErrorMsg] = useState('')
 
   useEffect(() => {
     if (data) setForm(data)
   }, [data])
 
+  const validatePdfFile = (file: File | null): string | null => {
+    if (!file) return null
+    if (!file.name.toLowerCase().endsWith('.pdf')) return `"${file.name}" must be a .pdf document.`
+    if (file.size > 20 * 1024 * 1024) return `"${file.name}" exceeds the 20 MB PDF upload limit.`
+    return null
+  }
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
-    const fd = new FormData()
-    const fields = [
-      'brand_name', 'tagline', 'announcement_bar_text', 'announcement_bar_enabled',
-      'color_primary_olive', 'color_deep_forest', 'color_champagne_gold', 'color_warm_ivory',
-      'heading_font', 'body_font', 'contact_email', 'contact_phone', 'whatsapp_number',
-      'studio_address', 'legal_business_name', 'gst_number', 'tax_enabled', 'tax_rate_percent',
-      'show_wedding_catalogue', 'show_corporate_catalogue',
-    ]
-    for (const k of fields) {
-      if (form[k] !== undefined && form[k] !== null) fd.append(k, String(form[k]))
+    setSaved('')
+    setErrorMsg('')
+    const pdfErr = validatePdfFile(weddingPdf) || validatePdfFile(corporatePdf)
+    if (pdfErr) {
+      setErrorMsg(pdfErr)
+      return
     }
-    if (weddingPdf) fd.append('wedding_catalogue_pdf', weddingPdf)
-    if (corporatePdf) fd.append('corporate_catalogue_pdf', corporatePdf)
-    await apiRequest('/admin/settings/website/', { method: 'PATCH', body: fd, isFormData: true })
-    setWeddingPdf(null)
-    setCorporatePdf(null)
-    setSaved('Website branding, catalogues, colours, and business details saved.')
-    refetch()
+    setSaving(true)
+    try {
+      const fd = new FormData()
+      const fields = [
+        'brand_name', 'tagline', 'announcement_bar_text', 'announcement_bar_enabled',
+        'color_primary_olive', 'color_deep_forest', 'color_champagne_gold', 'color_warm_ivory',
+        'heading_font', 'body_font', 'contact_email', 'contact_phone', 'whatsapp_number',
+        'studio_address', 'legal_business_name', 'gst_number', 'tax_enabled', 'tax_rate_percent',
+        'show_wedding_catalogue', 'show_corporate_catalogue',
+      ]
+      for (const k of fields) {
+        if (form[k] !== undefined && form[k] !== null) fd.append(k, String(form[k]))
+      }
+      if (weddingPdf) fd.append('wedding_catalogue_pdf', weddingPdf)
+      if (corporatePdf) fd.append('corporate_catalogue_pdf', corporatePdf)
+      await apiRequest('/admin/settings/website/', { method: 'PATCH', body: fd, isFormData: true })
+      setWeddingPdf(null)
+      setCorporatePdf(null)
+      setSaved('Website branding, catalogues, colours, and business details saved.')
+      await refetch()
+      queryClient.invalidateQueries({ queryKey: ['site-settings'] })
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Could not save website settings.')
+    } finally {
+      setSaving(false)
+    }
   }
+
+  const weddingStatus = form.wedding_catalogue_status
+  const corporateStatus = form.corporate_catalogue_status
 
   return (
     <div className="max-w-4xl space-y-8">
       <form onSubmit={handleSave} className="space-y-6">
         <h1 className="font-serif-luxury text-3xl text-[#252E17]">Storefront Branding, Colours & Tax Settings</h1>
       {saved && <div className="p-3 bg-[#FAF6ED] border border-[#39451F] text-xs text-[#39451F]">{saved}</div>}
+      {errorMsg && <div className="p-3 bg-red-50 border border-red-200 text-xs text-red-700">{errorMsg}</div>}
       <div className="bg-white border border-[#EDE2D2] p-6 space-y-4 text-xs">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div><label className="block uppercase text-[#6B645A] mb-1">Brand Name</label><input value={form.brand_name || ''} onChange={(e) => setForm({ ...form, brand_name: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2" /></div>
@@ -139,25 +168,65 @@ export function AdminWebsiteSettingsPage() {
           <div><label className="block uppercase text-[#6B645A] mb-1">Tax Rate %</label><input type="number" step="0.01" value={form.tax_rate_percent || 0} onChange={(e) => setForm({ ...form, tax_rate_percent: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2" /></div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#EDE2D2]">
-          <div className="space-y-2">
+          <div className="space-y-2 p-3.5 rounded-lg bg-[#FAF6ED]/70 border border-[#EDE2D2]">
             <label className="flex items-center gap-2 font-medium text-[#252E17]">
               <input type="checkbox" checked={form.show_wedding_catalogue !== false} onChange={(e) => setForm({ ...form, show_wedding_catalogue: e.target.checked })} />
               Show Wedding Catalogue View / Download on Storefront
             </label>
-            <label className="block uppercase text-[#6B645A]">Replace Wedding Catalogue PDF (Optional)</label>
-            <input type="file" accept="application/pdf" onChange={(e) => setWeddingPdf(e.target.files?.[0] || null)} className="w-full" />
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <span className={`px-2 py-0.5 rounded-full font-medium ${weddingStatus?.available ? 'bg-[#39451F]/15 text-[#39451F]' : 'bg-amber-100 text-amber-800'}`}>
+                {weddingStatus?.source === 'uploaded'
+                  ? 'Stored in Persistent Media'
+                  : weddingStatus?.source === 'bundled'
+                  ? 'Active (Server Fallback)'
+                  : 'PDF Missing — Upload Below'}
+              </span>
+              {weddingStatus?.available && form.wedding_catalogue_url && (
+                <>
+                  <a href={form.wedding_catalogue_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#39451F] underline">
+                    <ExternalLink className="w-3 h-3" /> View
+                  </a>
+                  <a href={`${form.wedding_catalogue_url}?download=1`} className="inline-flex items-center gap-1 text-[#39451F] underline">
+                    <Download className="w-3 h-3" /> Download
+                  </a>
+                </>
+              )}
+            </div>
+            <label className="block uppercase text-[#6B645A] pt-1">Upload / Replace Wedding Catalogue PDF (max 20 MB)</label>
+            <input type="file" accept="application/pdf,.pdf" onChange={(e) => setWeddingPdf(e.target.files?.[0] || null)} className="w-full" />
+            {weddingPdf && <p className="text-[11px] text-[#39451F]">Selected: {weddingPdf.name}</p>}
           </div>
-          <div className="space-y-2">
+          <div className="space-y-2 p-3.5 rounded-lg bg-[#FAF6ED]/70 border border-[#EDE2D2]">
             <label className="flex items-center gap-2 font-medium text-[#252E17]">
               <input type="checkbox" checked={form.show_corporate_catalogue !== false} onChange={(e) => setForm({ ...form, show_corporate_catalogue: e.target.checked })} />
               Show Corporate Catalogue View / Download on Storefront
             </label>
-            <label className="block uppercase text-[#6B645A]">Replace Corporate Catalogue PDF (Optional)</label>
-            <input type="file" accept="application/pdf" onChange={(e) => setCorporatePdf(e.target.files?.[0] || null)} className="w-full" />
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <span className={`px-2 py-0.5 rounded-full font-medium ${corporateStatus?.available ? 'bg-[#39451F]/15 text-[#39451F]' : 'bg-amber-100 text-amber-800'}`}>
+                {corporateStatus?.source === 'uploaded'
+                  ? 'Stored in Persistent Media'
+                  : corporateStatus?.source === 'bundled'
+                  ? 'Active (Server Fallback)'
+                  : 'PDF Missing — Upload Below'}
+              </span>
+              {corporateStatus?.available && form.corporate_catalogue_url && (
+                <>
+                  <a href={form.corporate_catalogue_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#39451F] underline">
+                    <ExternalLink className="w-3 h-3" /> View
+                  </a>
+                  <a href={`${form.corporate_catalogue_url}?download=1`} className="inline-flex items-center gap-1 text-[#39451F] underline">
+                    <Download className="w-3 h-3" /> Download
+                  </a>
+                </>
+              )}
+            </div>
+            <label className="block uppercase text-[#6B645A] pt-1">Upload / Replace Corporate Catalogue PDF (max 20 MB)</label>
+            <input type="file" accept="application/pdf,.pdf" onChange={(e) => setCorporatePdf(e.target.files?.[0] || null)} className="w-full" />
+            {corporatePdf && <p className="text-[11px] text-[#39451F]">Selected: {corporatePdf.name}</p>}
           </div>
         </div>
-        <button type="submit" className="btn-olive px-6 py-2.5 text-xs uppercase tracking-widest inline-flex items-center gap-1.5">
-          <Save className="w-4 h-4" /> Save Website Settings
+        <button type="submit" disabled={saving} className="btn-olive px-6 py-2.5 text-xs uppercase tracking-widest inline-flex items-center gap-1.5 disabled:opacity-50">
+          <Save className="w-4 h-4" /> {saving ? 'Saving & Uploading...' : 'Save Website Settings'}
         </button>
       </div>
       </form>

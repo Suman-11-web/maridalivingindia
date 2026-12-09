@@ -91,6 +91,7 @@ class Product(models.Model):
         ("STANDARD", "Standard Storefront"),
         ("WEDDING", "Wedding Catalogue"),
         ("CORPORATE", "Corporate Catalogue"),
+        ("EVENT_HOSPITALITY", "Event & Hospitality Catalogue"),
     ]
     delivery_info = models.TextField(
         blank=True,

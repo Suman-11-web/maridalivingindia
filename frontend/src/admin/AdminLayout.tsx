@@ -44,6 +44,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: 'BUSINESS',
     items: [
+      { label: 'All Bulk Enquiries', to: '/admin/enquiries', icon: Briefcase, end: true, capability: 'can_manage_orders' },
       { label: 'Corporate Enquiries', to: '/admin/enquiries/corporate', icon: Briefcase, capability: 'can_manage_orders' },
       { label: 'Wedding Enquiries', to: '/admin/enquiries/wedding', icon: Heart, capability: 'can_manage_orders' },
       { label: 'Contact Inbox', to: '/admin/enquiries/contact', icon: Mail, capability: 'can_manage_orders' },

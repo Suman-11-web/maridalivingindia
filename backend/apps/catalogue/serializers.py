@@ -90,7 +90,7 @@ class ProductListSerializer(serializers.ModelSerializer):
         model = Product
         fields = [
             "id", "title", "slug", "sku", "category", "category_name", "category_slug",
-            "short_description", "whats_included", "regular_price", "discount_price", "effective_price",
+            "short_description", "description", "whats_included", "regular_price", "discount_price", "effective_price",
             "discount_percent", "is_quotation_only", "catalogue_segment", "catalogue_source_key",
             "stock_quantity", "low_stock_threshold", "in_stock",
             "is_active", "is_archived", "is_featured", "is_bestseller", "is_seasonal",
@@ -125,7 +125,7 @@ class ProductDetailSerializer(ProductListSerializer):
 
     class Meta(ProductListSerializer.Meta):
         fields = ProductListSerializer.Meta.fields + [
-            "description", "whats_included", "delivery_info",
+            "delivery_info",
             "seo_title", "seo_description", "images", "variants",
             "packaging_options", "related_products",
         ]

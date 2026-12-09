@@ -1,43 +1,165 @@
+import csv
+import re
+from decimal import Decimal
+from django.db.models import Q
+from django.http import HttpResponse
+from django.utils import timezone
 from rest_framework import generics, serializers, viewsets
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
 from apps.accounts.permissions import capability_permission
+from apps.audit.models import log_admin_action
+from apps.core_utils import sanitize_csv_cell
 from apps.enquiries.models import ContactEnquiry, CorporateEnquiry, WeddingEnquiry
 
 
+def _validate_phone(value: str) -> str:
+    digits = re.sub(r"\D", "", value or "")
+    if len(digits) < 10 or len(digits) > 15:
+        raise serializers.ValidationError("Please enter a valid 10–15 digit phone or WhatsApp number.")
+    return value.strip()
+
+
+def _validate_quantity(value: int) -> int:
+    if value is None or value < 10:
+        raise serializers.ValidationError("Minimum bulk order quantity is 10 hampers.")
+    if value > 100000:
+        raise serializers.ValidationError("Please enter a quantity up to 100,000 hampers.")
+    return value
+
+
+def _validate_budget_per_hamper(value):
+    if value is None:
+        return value
+    if value < Decimal("100.00"):
+        raise serializers.ValidationError("Budget per hamper must be at least ₹100.")
+    if value > Decimal("500000.00"):
+        raise serializers.ValidationError("Budget per hamper cannot exceed ₹5,00,000.")
+    return value
+
+
+def _validate_future_or_today(value):
+    if value is not None and value < timezone.localdate():
+        raise serializers.ValidationError("Preferred delivery date cannot be in the past.")
+    return value
+
+
 class CorporateEnquirySerializer(serializers.ModelSerializer):
+    estimated_total_budget = serializers.SerializerMethodField()
+
     class Meta:
         model = CorporateEnquiry
         fields = "__all__"
-        read_only_fields = ["created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at", "estimated_total_budget"]
+
+    def get_estimated_total_budget(self, obj):
+        val = obj.estimated_total_budget
+        return str(val) if val is not None else None
 
 
 class PublicCorporateEnquirySerializer(serializers.ModelSerializer):
+    estimated_total_budget = serializers.SerializerMethodField()
+
     class Meta:
         model = CorporateEnquiry
         fields = [
-            "id", "customer_name", "company_name", "email", "phone",
-            "selected_collection", "required_quantity", "estimated_budget", "required_delivery_date",
-            "gifting_occasion", "custom_branding_requirements", "additional_message",
+            "id", "gifting_segment", "customer_name", "company_name", "email", "phone",
+            "selected_collection", "required_quantity", "budget_per_hamper",
+            "estimated_budget", "estimated_total_budget", "required_delivery_date",
+            "gifting_occasion", "custom_branding_requirements",
+            "logo_customization_requirements", "packaging_preferences",
+            "preferred_color_theme", "additional_message",
         ]
+        read_only_fields = ["id", "estimated_total_budget"]
+
+    def get_estimated_total_budget(self, obj):
+        val = obj.estimated_total_budget
+        return str(val) if val is not None else None
+
+    def validate_phone(self, value):
+        return _validate_phone(value)
+
+    def validate_required_quantity(self, value):
+        return _validate_quantity(value)
+
+    def validate_budget_per_hamper(self, value):
+        return _validate_budget_per_hamper(value)
+
+    def validate_required_delivery_date(self, value):
+        return _validate_future_or_today(value)
+
+    def validate(self, attrs):
+        attrs["gifting_segment"] = "CORPORATE"
+        budget = attrs.get("budget_per_hamper")
+        if budget is not None and not (attrs.get("estimated_budget") or "").strip():
+            attrs["estimated_budget"] = f"₹{int(budget):,} per hamper"
+        if not (attrs.get("estimated_budget") or "").strip() and budget is None:
+            raise serializers.ValidationError({"budget_per_hamper": "Please provide your estimated budget per hamper."})
+        if not (attrs.get("gifting_occasion") or "").strip():
+            attrs["gifting_occasion"] = "Corporate Gifting"
+        return attrs
 
 
 class WeddingEnquirySerializer(serializers.ModelSerializer):
+    estimated_total_budget = serializers.SerializerMethodField()
+
     class Meta:
         model = WeddingEnquiry
         fields = "__all__"
-        read_only_fields = ["created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at", "estimated_total_budget"]
+
+    def get_estimated_total_budget(self, obj):
+        val = obj.estimated_total_budget
+        return str(val) if val is not None else None
 
 
 class PublicWeddingEnquirySerializer(serializers.ModelSerializer):
+    estimated_total_budget = serializers.SerializerMethodField()
+
     class Meta:
         model = WeddingEnquiry
         fields = [
-            "id", "customer_name", "couple_or_family_name", "email", "phone",
-            "selected_collection", "event_type", "event_date", "event_city", "required_quantity",
-            "estimated_budget", "preferred_color_theme", "packaging_preferences",
+            "id", "gifting_segment", "customer_name", "couple_or_family_name", "email", "phone",
+            "selected_collection", "event_type", "event_date", "required_delivery_date", "event_city",
+            "required_quantity", "budget_per_hamper", "estimated_budget", "estimated_total_budget",
+            "preferred_color_theme", "packaging_preferences",
             "greeting_card_requirements", "customisation_preferences", "additional_message",
         ]
+        read_only_fields = ["id", "estimated_total_budget"]
+
+    def get_estimated_total_budget(self, obj):
+        val = obj.estimated_total_budget
+        return str(val) if val is not None else None
+
+    def validate_phone(self, value):
+        return _validate_phone(value)
+
+    def validate_required_quantity(self, value):
+        return _validate_quantity(value)
+
+    def validate_budget_per_hamper(self, value):
+        return _validate_budget_per_hamper(value)
+
+    def validate_required_delivery_date(self, value):
+        return _validate_future_or_today(value)
+
+    def validate_event_date(self, value):
+        return _validate_future_or_today(value)
+
+    def validate(self, attrs):
+        attrs["gifting_segment"] = "WEDDING"
+        if attrs.get("required_delivery_date") and not attrs.get("event_date"):
+            attrs["event_date"] = attrs["required_delivery_date"]
+        elif attrs.get("event_date") and not attrs.get("required_delivery_date"):
+            attrs["required_delivery_date"] = attrs["event_date"]
+        budget = attrs.get("budget_per_hamper")
+        if budget is not None and not (attrs.get("estimated_budget") or "").strip():
+            attrs["estimated_budget"] = f"₹{int(budget):,} per hamper"
+        if not (attrs.get("estimated_budget") or "").strip() and budget is None:
+            raise serializers.ValidationError({"budget_per_hamper": "Please provide your estimated budget per hamper."})
+        return attrs
 
 
 class ContactEnquirySerializer(serializers.ModelSerializer):
@@ -80,16 +202,240 @@ class PublicContactCreateView(generics.CreateAPIView):
 class AdminCorporateEnquiryViewSet(viewsets.ModelViewSet):
     permission_classes = [capability_permission("can_manage_orders")]
     serializer_class = CorporateEnquirySerializer
-    queryset = CorporateEnquiry.objects.all()
+
+    def get_queryset(self):
+        qs = CorporateEnquiry.objects.all()
+        status_val = (self.request.query_params.get("status") or "").strip().upper()
+        if status_val:
+            qs = qs.filter(status=status_val)
+        q = (self.request.query_params.get("search") or "").strip()
+        if q:
+            qs = qs.filter(
+                Q(customer_name__icontains=q)
+                | Q(company_name__icontains=q)
+                | Q(email__icontains=q)
+                | Q(phone__icontains=q)
+                | Q(selected_collection__icontains=q)
+            )
+        return qs
+
+    def perform_update(self, serializer):
+        obj = serializer.save()
+        log_admin_action(
+            self.request,
+            "CORPORATE_ENQUIRY_UPDATED",
+            "CorporateEnquiry",
+            obj.id,
+            f"Updated corporate enquiry #{obj.id} ({obj.company_name}) -> status={obj.status}",
+        )
 
 
 class AdminWeddingEnquiryViewSet(viewsets.ModelViewSet):
     permission_classes = [capability_permission("can_manage_orders")]
     serializer_class = WeddingEnquirySerializer
-    queryset = WeddingEnquiry.objects.all()
+
+    def get_queryset(self):
+        qs = WeddingEnquiry.objects.all()
+        status_val = (self.request.query_params.get("status") or "").strip().upper()
+        if status_val:
+            qs = qs.filter(status=status_val)
+        q = (self.request.query_params.get("search") or "").strip()
+        if q:
+            qs = qs.filter(
+                Q(customer_name__icontains=q)
+                | Q(couple_or_family_name__icontains=q)
+                | Q(email__icontains=q)
+                | Q(phone__icontains=q)
+                | Q(event_city__icontains=q)
+                | Q(selected_collection__icontains=q)
+            )
+        return qs
+
+    def perform_update(self, serializer):
+        obj = serializer.save()
+        log_admin_action(
+            self.request,
+            "WEDDING_ENQUIRY_UPDATED",
+            "WeddingEnquiry",
+            obj.id,
+            f"Updated wedding enquiry #{obj.id} ({obj.customer_name}) -> status={obj.status}",
+        )
 
 
 class AdminContactEnquiryViewSet(viewsets.ModelViewSet):
     permission_classes = [capability_permission("can_manage_orders")]
     serializer_class = ContactEnquirySerializer
     queryset = ContactEnquiry.objects.all()
+
+
+def _serialize_unified_bulk_enquiries(segment: str = "ALL", status_val: str = "", search: str = "") -> list[dict]:
+    seg = (segment or "ALL").strip().upper()
+    st = (status_val or "").strip().upper()
+    q = (search or "").strip()
+    rows: list[dict] = []
+
+    if seg in ("ALL", "CORPORATE", "EVENT_HOSPITALITY"):
+        cqs = CorporateEnquiry.objects.all()
+        if seg == "EVENT_HOSPITALITY":
+            cqs = cqs.filter(gifting_segment="EVENT_HOSPITALITY")
+        elif seg == "CORPORATE":
+            cqs = cqs.filter(gifting_segment="CORPORATE")
+        if st:
+            cqs = cqs.filter(status=st)
+        if q:
+            cqs = cqs.filter(
+                Q(customer_name__icontains=q)
+                | Q(company_name__icontains=q)
+                | Q(email__icontains=q)
+                | Q(phone__icontains=q)
+                | Q(selected_collection__icontains=q)
+            )
+        for obj in cqs:
+            rows.append({
+                "uid": f"corporate-{obj.id}",
+                "id": obj.id,
+                "resource": "corporate",
+                "gifting_segment": obj.gifting_segment,
+                "customer_name": obj.customer_name,
+                "company_or_family": obj.company_name,
+                "email": obj.email,
+                "phone": obj.phone,
+                "selected_collection": obj.selected_collection,
+                "required_quantity": obj.required_quantity,
+                "budget_per_hamper": str(obj.budget_per_hamper) if obj.budget_per_hamper is not None else None,
+                "estimated_budget": obj.estimated_budget,
+                "estimated_total_budget": str(obj.estimated_total_budget) if obj.estimated_total_budget is not None else None,
+                "preferred_delivery_date": obj.required_delivery_date.isoformat() if obj.required_delivery_date else None,
+                "occasion_or_event": obj.gifting_occasion,
+                "event_city": "",
+                "preferred_color_theme": obj.preferred_color_theme,
+                "packaging_preferences": obj.packaging_preferences,
+                "custom_branding_requirements": obj.custom_branding_requirements,
+                "logo_customization_requirements": obj.logo_customization_requirements,
+                "greeting_card_requirements": "",
+                "customisation_preferences": "",
+                "additional_message": obj.additional_message,
+                "status": obj.status,
+                "quotation_amount": str(obj.quotation_amount) if obj.quotation_amount is not None else None,
+                "quotation_reference": obj.quotation_reference,
+                "admin_notes": obj.admin_notes,
+                "created_at": obj.created_at.isoformat(),
+                "updated_at": obj.updated_at.isoformat(),
+            })
+
+    if seg in ("ALL", "WEDDING"):
+        wqs = WeddingEnquiry.objects.all()
+        if st:
+            wqs = wqs.filter(status=st)
+        if q:
+            wqs = wqs.filter(
+                Q(customer_name__icontains=q)
+                | Q(couple_or_family_name__icontains=q)
+                | Q(email__icontains=q)
+                | Q(phone__icontains=q)
+                | Q(event_city__icontains=q)
+                | Q(selected_collection__icontains=q)
+            )
+        for obj in wqs:
+            delivery_dt = obj.required_delivery_date or obj.event_date
+            rows.append({
+                "uid": f"wedding-{obj.id}",
+                "id": obj.id,
+                "resource": "wedding",
+                "gifting_segment": obj.gifting_segment,
+                "customer_name": obj.customer_name,
+                "company_or_family": obj.couple_or_family_name,
+                "email": obj.email,
+                "phone": obj.phone,
+                "selected_collection": obj.selected_collection,
+                "required_quantity": obj.required_quantity,
+                "budget_per_hamper": str(obj.budget_per_hamper) if obj.budget_per_hamper is not None else None,
+                "estimated_budget": obj.estimated_budget,
+                "estimated_total_budget": str(obj.estimated_total_budget) if obj.estimated_total_budget is not None else None,
+                "preferred_delivery_date": delivery_dt.isoformat() if delivery_dt else None,
+                "occasion_or_event": obj.event_type,
+                "event_city": obj.event_city,
+                "preferred_color_theme": obj.preferred_color_theme,
+                "packaging_preferences": obj.packaging_preferences,
+                "custom_branding_requirements": "",
+                "logo_customization_requirements": "",
+                "greeting_card_requirements": obj.greeting_card_requirements,
+                "customisation_preferences": obj.customisation_preferences,
+                "additional_message": obj.additional_message,
+                "status": obj.status,
+                "quotation_amount": str(obj.quotation_amount) if obj.quotation_amount is not None else None,
+                "quotation_reference": obj.quotation_reference,
+                "admin_notes": obj.admin_notes,
+                "created_at": obj.created_at.isoformat(),
+                "updated_at": obj.updated_at.isoformat(),
+            })
+
+    rows.sort(key=lambda r: r["created_at"], reverse=True)
+    return rows
+
+
+class AdminBulkEnquiryListView(APIView):
+    permission_classes = [capability_permission("can_manage_orders")]
+
+    def get(self, request):
+        segment = request.query_params.get("segment", "ALL")
+        status_val = request.query_params.get("status", "")
+        search = request.query_params.get("search", "")
+        rows = _serialize_unified_bulk_enquiries(segment=segment, status_val=status_val, search=search)
+        counts = {
+            "total": len(rows),
+            "wedding": sum(1 for r in rows if r["gifting_segment"] == "WEDDING"),
+            "corporate": sum(1 for r in rows if r["gifting_segment"] == "CORPORATE"),
+            "event_hospitality": sum(1 for r in rows if r["gifting_segment"] == "EVENT_HOSPITALITY"),
+            "new": sum(1 for r in rows if r["status"] == "NEW"),
+        }
+        return Response({"counts": counts, "results": rows})
+
+
+class AdminBulkEnquiryExportCSVView(APIView):
+    permission_classes = [capability_permission("can_manage_orders")]
+
+    def get(self, request):
+        segment = request.query_params.get("segment", "ALL")
+        status_val = request.query_params.get("status", "")
+        search = request.query_params.get("search", "")
+        rows = _serialize_unified_bulk_enquiries(segment=segment, status_val=status_val, search=search)
+
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="mrida_bulk_enquiries.csv"'
+        writer = csv.writer(response)
+        writer.writerow([
+            "Segment", "Customer Name", "Company / Family", "Email", "Phone",
+            "Selected Collection", "Quantity", "Budget Per Hamper (INR)",
+            "Estimated Total Budget (INR)", "Budget Summary", "Preferred Delivery Date",
+            "Occasion / Event", "Event City", "Colour Theme", "Packaging Preferences",
+            "Branding / Customisation", "Logo Requirements", "Greeting Card",
+            "Additional Instructions", "Status", "Quotation Amount (INR)", "Admin Notes", "Submitted At",
+        ])
+        for r in rows:
+            writer.writerow([
+                sanitize_csv_cell(r["gifting_segment"]),
+                sanitize_csv_cell(r["customer_name"]),
+                sanitize_csv_cell(r["company_or_family"]),
+                sanitize_csv_cell(r["email"]),
+                sanitize_csv_cell(r["phone"]),
+                sanitize_csv_cell(r["selected_collection"]),
+                sanitize_csv_cell(str(r["required_quantity"])),
+                sanitize_csv_cell(r["budget_per_hamper"] or ""),
+                sanitize_csv_cell(r["estimated_total_budget"] or ""),
+                sanitize_csv_cell(r["estimated_budget"]),
+                sanitize_csv_cell(r["preferred_delivery_date"] or ""),
+                sanitize_csv_cell(r["occasion_or_event"]),
+                sanitize_csv_cell(r["event_city"]),
+                sanitize_csv_cell(r["preferred_color_theme"]),
+                sanitize_csv_cell(r["packaging_preferences"]),
+                sanitize_csv_cell(r["custom_branding_requirements"] or r["customisation_preferences"]),
+                sanitize_csv_cell(r["logo_customization_requirements"]),
+                sanitize_csv_cell(r["greeting_card_requirements"]),
+                sanitize_csv_cell(r["additional_message"]),
+                sanitize_csv_cell(r["status"]),
+                sanitize_csv_cell(r["quotation_amount"] or ""),
+                sanitize_csv_cell(r["admin_notes"]),
+                sanitize_csv_cell(r["created_at"]),
+            ])
+        return response

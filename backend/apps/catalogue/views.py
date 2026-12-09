@@ -52,12 +52,17 @@ class PublicProductListView(generics.ListAPIView):
     serializer_class = ProductListSerializer
 
     def get_queryset(self):
+        from apps.cms.models import WebsiteSettings
+
         release_expired_reservations()
+        ws = WebsiteSettings.get_solo()
         qs = (
             Product.objects.filter(is_active=True, is_archived=False)
             .select_related("category")
             .prefetch_related("images", "occasions", "variants")
         )
+        if not ws.show_event_hospitality_segment:
+            qs = qs.exclude(catalogue_segment="EVENT_HOSPITALITY")
         params = self.request.query_params
         q = (params.get("search") or params.get("q") or "").strip()
         if q:
@@ -81,7 +86,11 @@ class PublicProductListView(generics.ListAPIView):
         if params.get("seasonal") == "true":
             qs = qs.filter(is_seasonal=True)
         seg = (params.get("catalogue_segment") or "").strip().upper()
-        if seg in ("STANDARD", "WEDDING", "CORPORATE"):
+        if seg == "EVENT_HOSPITALITY":
+            if not ws.show_event_hospitality_segment:
+                return qs.none()
+            qs = qs.filter(catalogue_segment=seg)
+        elif seg in ("STANDARD", "WEDDING", "CORPORATE"):
             qs = qs.filter(catalogue_segment=seg)
         if params.get("in_stock") == "true":
             qs = qs.filter(is_quotation_only=False).filter(Q(stock_quantity__gt=0) | Q(variants__stock_quantity__gt=0)).distinct()
@@ -127,6 +136,9 @@ class PublicProductListView(generics.ListAPIView):
             resp["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
             return resp
         resp = super().list(request, *args, **kwargs)
+        seg = (request.query_params.get("catalogue_segment") or "").strip().upper()
+        if seg in ("WEDDING", "CORPORATE", "EVENT_HOSPITALITY") and isinstance(resp.data, dict):
+            resp.data["segment_managed_in_db"] = Product.objects.filter(catalogue_segment=seg).exists()
         cache.set(cache_key, resp.data, PUBLIC_CACHE_TTL)
         resp["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
         return resp
@@ -138,11 +150,16 @@ class PublicProductDetailView(generics.RetrieveAPIView):
     lookup_field = "slug"
 
     def get_queryset(self):
-        return (
+        from apps.cms.models import WebsiteSettings
+
+        qs = (
             Product.objects.filter(is_active=True, is_archived=False)
             .select_related("category")
             .prefetch_related("images", "variants", "occasions", "packaging_options")
         )
+        if not WebsiteSettings.get_solo().show_event_hospitality_segment:
+            qs = qs.exclude(catalogue_segment="EVENT_HOSPITALITY")
+        return qs
 
 
 class PublicCategoryListView(generics.ListAPIView):
@@ -263,6 +280,18 @@ class AdminVariantViewSet(viewsets.ModelViewSet):
     serializer_class = ProductVariantSerializer
     queryset = ProductVariant.objects.select_related("product").all()
 
+    def perform_create(self, serializer):
+        serializer.save()
+        invalidate_catalogue_cache()
+
+    def perform_update(self, serializer):
+        serializer.save()
+        invalidate_catalogue_cache()
+
+    def perform_destroy(self, instance):
+        instance.delete()
+        invalidate_catalogue_cache()
+
 
 class AdminProductViewSet(viewsets.ModelViewSet):
     permission_classes = [capability_permission("can_manage_catalogue")]
@@ -273,6 +302,9 @@ class AdminProductViewSet(viewsets.ModelViewSet):
         q = (self.request.query_params.get("search") or "").strip()
         if q:
             qs = qs.filter(Q(title__icontains=q) | Q(sku__icontains=q))
+        seg = (self.request.query_params.get("catalogue_segment") or "").strip().upper()
+        if seg in ("STANDARD", "WEDDING", "CORPORATE", "EVENT_HOSPITALITY"):
+            qs = qs.filter(catalogue_segment=seg)
         if self.request.query_params.get("low_stock") == "true":
             qs = qs.filter(stock_quantity__lte=F("low_stock_threshold"), is_archived=False)
         if self.request.query_params.get("archived") == "true":
@@ -305,6 +337,7 @@ class AdminProductViewSet(viewsets.ModelViewSet):
             product.is_archived = True
             product.is_active = False
             product.save(update_fields=["is_archived", "is_active", "updated_at"])
+            invalidate_catalogue_cache()
             log_admin_action(request, "PRODUCT_SOFT_ARCHIVED", "Product", product.id, f"Archived referenced product {product.title} instead of hard delete")
             return Response({
                 "deleted": False,
@@ -317,6 +350,7 @@ class AdminProductViewSet(viewsets.ModelViewSet):
             if img.image:
                 img.image.delete(save=False)
         product.delete()
+        invalidate_catalogue_cache()
         log_admin_action(request, "PRODUCT_DELETED", "Product", pid, f"Permanently deleted product {title}")
         return Response({"deleted": True, "archived": False, "message": f"Product '{title}' permanently deleted."})
 
@@ -376,6 +410,7 @@ class AdminProductViewSet(viewsets.ModelViewSet):
         product.is_archived = not product.is_archived
         product.is_active = not product.is_archived
         product.save(update_fields=["is_archived", "is_active", "updated_at"])
+        invalidate_catalogue_cache()
         log_admin_action(request, "PRODUCT_ARCHIVE_TOGGLED", "Product", product.id, f"Archived={product.is_archived}: {product.title}")
         return Response({"id": product.id, "is_archived": product.is_archived, "is_active": product.is_active})
 
@@ -388,6 +423,7 @@ class AdminProductViewSet(viewsets.ModelViewSet):
         if img.image:
             img.image.delete(save=False)
         img.delete()
+        invalidate_catalogue_cache()
         log_admin_action(request, "PRODUCT_IMAGE_DELETED", "Product", product.id, f"Deleted image #{image_id} from {product.title}")
         return Response({"deleted": True, "image_id": int(image_id)})
 
@@ -407,6 +443,7 @@ class AdminProductViewSet(viewsets.ModelViewSet):
             qs.update(is_archived=False)
         else:
             return Response({"message": "Unsupported bulk action."}, status=status.HTTP_400_BAD_REQUEST)
+        invalidate_catalogue_cache()
         log_admin_action(request, f"PRODUCT_BULK_{act.upper()}", "Product", "bulk", f"Bulk {act} on {count} products")
         return Response({"updated": count, "action": act})
 
@@ -433,6 +470,7 @@ class AdminProductViewSet(viewsets.ModelViewSet):
             is_featured=is_featured or next_order == 0,
             display_order=next_order,
         )
+        invalidate_catalogue_cache()
         log_admin_action(request, "PRODUCT_IMAGE_UPLOADED", "Product", product.id, f"Uploaded optimized image for {product.title}")
         return Response(ProductImageSerializer(img, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
@@ -446,6 +484,7 @@ class AdminProductViewSet(viewsets.ModelViewSet):
         if featured_id:
             product.images.update(is_featured=False)
             product.images.filter(pk=featured_id).update(is_featured=True)
+        invalidate_catalogue_cache()
         return Response(ProductImageSerializer(product.images.all(), many=True, context={"request": request}).data)
 
     @action(detail=False, methods=["get"], url_path="export-csv")
@@ -508,6 +547,7 @@ class AdminProductViewSet(viewsets.ModelViewSet):
                     updated += 1
             except Exception as exc:
                 errors.append(f"Row {idx}: {exc}")
+        invalidate_catalogue_cache()
         log_admin_action(request, "PRODUCTS_CSV_IMPORTED", "Product", "bulk", f"Imported CSV: {created} created, {updated} updated")
         return Response({"created": created, "updated": updated, "errors": errors})
 
@@ -557,6 +597,7 @@ class AdminInventoryView(APIView):
         actual_delta = new_qty - product.stock_quantity
         product.stock_quantity = new_qty
         product.save(update_fields=["stock_quantity", "updated_at"])
+        invalidate_catalogue_cache()
         InventoryMovement.objects.create(
             product=product,
             movement_type="RESTOCK" if actual_delta > 0 else "ADJUSTMENT",

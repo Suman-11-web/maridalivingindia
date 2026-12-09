@@ -15,6 +15,68 @@ from apps.payments.models import PaymentSettings
 CMS_CACHE_VERSION_KEY = "mrida:cms:v"
 CMS_CACHE_TTL = 60
 
+CATALOGUE_PDF_FILES = {
+    "wedding": (
+        "Mrida_Living_Wedding_Catalogue_Visual.pdf",
+        "Mrida-Living-Wedding-Catalogue.pdf",
+    ),
+    "corporate": (
+        "Mrida_Living_Corporate_Gifting_Collection_Updated.pdf",
+        "Mrida-Living-Corporate-Gifting-Catalogue.pdf",
+    ),
+}
+
+
+def _candidate_catalogue_paths(bundled_name: str) -> list[Path]:
+    """Cross-platform, PythonAnywhere-compatible lookup paths for fallback catalogue PDFs."""
+    base_dir = Path(settings.BASE_DIR)
+    media_root = Path(settings.MEDIA_ROOT)
+    catalogue_dir = Path(getattr(settings, "CATALOGUE_PDF_DIR", base_dir / "catalogues"))
+    return [
+        catalogue_dir / bundled_name,
+        media_root / "catalogues" / bundled_name,
+        base_dir / "catalogues" / bundled_name,
+        base_dir.parent / bundled_name,
+    ]
+
+
+def _resolve_catalogue_pdf_status(ws: WebsiteSettings, segment: str) -> dict:
+    bundled_name, friendly_name = CATALOGUE_PDF_FILES[segment]
+    uploaded = ws.wedding_catalogue_pdf if segment == "wedding" else ws.corporate_catalogue_pdf
+    if uploaded and uploaded.name:
+        try:
+            if uploaded.storage.exists(uploaded.name):
+                return {
+                    "available": True,
+                    "source": "uploaded",
+                    "filename": friendly_name,
+                    "storage_name": uploaded.name,
+                    "size_bytes": uploaded.size,
+                }
+        except OSError:
+            pass
+
+    for candidate in _candidate_catalogue_paths(bundled_name):
+        try:
+            if candidate.is_file():
+                return {
+                    "available": True,
+                    "source": "bundled",
+                    "filename": friendly_name,
+                    "storage_name": bundled_name,
+                    "size_bytes": candidate.stat().st_size,
+                }
+        except OSError:
+            continue
+
+    return {
+        "available": False,
+        "source": "missing",
+        "filename": friendly_name,
+        "storage_name": "",
+        "size_bytes": None,
+    }
+
 
 def _cms_cache_version() -> int:
     ver = cache.get(CMS_CACHE_VERSION_KEY)
@@ -48,7 +110,7 @@ class PublicWebsiteSettingsSerializer(serializers.ModelSerializer):
             "heading_font", "body_font", "contact_email", "contact_phone", "whatsapp_number",
             "studio_address", "business_hours", "instagram_url", "facebook_url",
             "linkedin_url", "pinterest_url", "footer_about", "shipping_info_summary",
-            "show_wedding_catalogue", "show_corporate_catalogue",
+            "show_wedding_catalogue", "show_corporate_catalogue", "show_event_hospitality_segment",
             "wedding_catalogue_url", "corporate_catalogue_url",
             "default_seo_title", "default_seo_description", "navigation_links",
             "upi_enabled", "cod_enabled",
@@ -88,9 +150,30 @@ class PublicWebsiteSettingsSerializer(serializers.ModelSerializer):
 
 
 class AdminWebsiteSettingsSerializer(serializers.ModelSerializer):
+    wedding_catalogue_status = serializers.SerializerMethodField()
+    corporate_catalogue_status = serializers.SerializerMethodField()
+    wedding_catalogue_url = serializers.SerializerMethodField()
+    corporate_catalogue_url = serializers.SerializerMethodField()
+
     class Meta:
         model = WebsiteSettings
         fields = "__all__"
+
+    def get_wedding_catalogue_status(self, obj):
+        return _resolve_catalogue_pdf_status(obj, "wedding")
+
+    def get_corporate_catalogue_status(self, obj):
+        return _resolve_catalogue_pdf_status(obj, "corporate")
+
+    def get_wedding_catalogue_url(self, obj):
+        req = self.context.get("request")
+        path = "/api/v1/catalogues/wedding/"
+        return req.build_absolute_uri(path) if req else path
+
+    def get_corporate_catalogue_url(self, obj):
+        req = self.context.get("request")
+        path = "/api/v1/catalogues/corporate/"
+        return req.build_absolute_uri(path) if req else path
 
 
 class BannerSerializer(serializers.ModelSerializer):
@@ -165,10 +248,16 @@ class PublicCataloguePDFView(APIView):
     """On-demand streaming of Wedding or Corporate PDF catalogues (never preloaded on page load)."""
     permission_classes = [AllowAny]
 
-    BUNDLED_FILES = {
-        "wedding": ("Mrida_Living_Wedding_Catalogue_Visual.pdf", "Mrida-Living-Wedding-Catalogue.pdf"),
-        "corporate": ("Mrida_Living_Corporate_Gifting_Collection_Updated.pdf", "Mrida-Living-Corporate-Gifting-Catalogue.pdf"),
-    }
+    BUNDLED_FILES = CATALOGUE_PDF_FILES
+
+    @staticmethod
+    def _build_pdf_response(file_handle, friendly_name: str, download: bool) -> FileResponse:
+        disposition = "attachment" if download else "inline"
+        resp = FileResponse(file_handle, content_type="application/pdf", as_attachment=download, filename=friendly_name)
+        resp["Content-Disposition"] = f'{disposition}; filename="{friendly_name}"'
+        resp["X-Content-Type-Options"] = "nosniff"
+        resp["Cache-Control"] = "public, max-age=3600"
+        return resp
 
     def get(self, request, segment: str):
         seg = (segment or "").strip().lower()
@@ -185,20 +274,19 @@ class PublicCataloguePDFView(APIView):
 
         if uploaded and uploaded.name:
             try:
-                fh = uploaded.open("rb")
-                resp = FileResponse(fh, content_type="application/pdf", as_attachment=download, filename=friendly_name)
-                resp["Cache-Control"] = "public, max-age=3600"
-                return resp
-            except FileNotFoundError:
+                if uploaded.storage.exists(uploaded.name):
+                    return self._build_pdf_response(uploaded.open("rb"), friendly_name, download)
+            except OSError:
                 pass
 
-        repo_root = Path(settings.BASE_DIR).parent
-        bundled_path = repo_root / bundled_name
-        if not bundled_path.is_file():
-            raise Http404("Catalogue PDF is not available.")
-        resp = FileResponse(open(bundled_path, "rb"), content_type="application/pdf", as_attachment=download, filename=friendly_name)
-        resp["Cache-Control"] = "public, max-age=3600"
-        return resp
+        for candidate in _candidate_catalogue_paths(bundled_name):
+            try:
+                if candidate.is_file():
+                    return self._build_pdf_response(open(candidate, "rb"), friendly_name, download)
+            except OSError:
+                continue
+
+        raise Http404("Catalogue PDF is not available.")
 
 
 class PublicBannerListView(generics.ListAPIView):
@@ -243,12 +331,27 @@ class AdminWebsiteSettingsView(APIView):
 
     def patch(self, request):
         ws = WebsiteSettings.get_solo()
+        old_wedding_name = ws.wedding_catalogue_pdf.name if ws.wedding_catalogue_pdf else ""
+        old_corporate_name = ws.corporate_catalogue_pdf.name if ws.corporate_catalogue_pdf else ""
         ser = AdminWebsiteSettingsSerializer(ws, data=request.data, partial=True, context={"request": request})
         ser.is_valid(raise_exception=True)
-        ser.save()
+        updated = ser.save()
+
+        # Clean up replaced PDF files from persistent storage so disk usage stays bounded
+        if old_wedding_name and updated.wedding_catalogue_pdf.name != old_wedding_name:
+            try:
+                updated.wedding_catalogue_pdf.storage.delete(old_wedding_name)
+            except OSError:
+                pass
+        if old_corporate_name and updated.corporate_catalogue_pdf.name != old_corporate_name:
+            try:
+                updated.corporate_catalogue_pdf.storage.delete(old_corporate_name)
+            except OSError:
+                pass
+
         invalidate_cms_cache()
         log_admin_action(request, "WEBSITE_SETTINGS_UPDATED", "WebsiteSettings", ws.id, "Updated storefront branding/CMS settings")
-        return Response(ser.data)
+        return Response(AdminWebsiteSettingsSerializer(updated, context={"request": request}).data)
 
 
 class AdminBannerViewSet(viewsets.ModelViewSet):

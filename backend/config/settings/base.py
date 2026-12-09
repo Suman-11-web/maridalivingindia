@@ -139,7 +139,13 @@ STORAGES = {
 }
 
 MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT") or (BASE_DIR / "media"))
+MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+
+# Optional persistent directory for catalogue PDFs (cross-platform, PythonAnywhere-compatible)
+CATALOGUE_PDF_DIR = Path(
+    os.environ.get("CATALOGUE_PDF_DIR") or (BASE_DIR / "catalogues")
+)
 
 PRIVATE_MEDIA_ROOT = Path(
     os.environ.get("PRIVATE_MEDIA_ROOT") or (BASE_DIR / "private_media")
@@ -171,8 +177,9 @@ CSRF_COOKIE_SECURE = os.environ.get("CSRF_COOKIE_SECURE", "False").lower() == "t
 CSRF_COOKIE_SAMESITE = os.environ.get("CSRF_COOKIE_SAMESITE", "Lax")
 
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
-DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+DATA_UPLOAD_MAX_MEMORY_SIZE = 25 * 1024 * 1024
 MAX_UPLOAD_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_UPLOAD_PDF_BYTES = 20 * 1024 * 1024
 MAX_UPLOAD_IMAGE_DIMENSION = 4500
 STOCK_RESERVATION_TTL_MINUTES = 30
 

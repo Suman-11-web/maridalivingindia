@@ -922,7 +922,384 @@ class MridaEndToEndAPITestCase(TestCase):
             "required_quantity": 100,
             "estimated_budget": "Custom quotation",
             "gifting_occasion": "Annual Executive Offsite",
-            "selected_collection": "Signature Everyday Set",
+            "selected_collection": "A Signature Everyday Set",
         }, format="json")
         self.assertEqual(ce.status_code, 201)
-        self.assertEqual(ce.data["selected_collection"], "Signature Everyday Set")
+        self.assertEqual(ce.data["selected_collection"], "A Signature Everyday Set")
+
+    def test_verified_catalogue_contents_sync_corrections_and_admin_edit_live_storefront(self):
+        from apps.catalogue.management.commands.import_client_catalogues import (
+            CORPORATE_ITEMS,
+            LEGACY_INCORRECT_SNAPSHOTS,
+            WEDDING_ITEMS,
+        )
+
+        # 1. Import all 14 catalogue items and verify exact contents against official PDFs
+        call_command("import_client_catalogues", execute=True)
+
+        expected_wedding = {
+            "wedding-the-bridesmaid-box": (
+                "The Bridesmaid Box",
+                Decimal("999.00"),
+                ["Satin scrunchie", "Compact mirror", "Mini scented candle", "Chocolate", "Personalised bridesmaid note"],
+            ),
+            "wedding-welcome-essentials": (
+                "Welcome Essentials",
+                Decimal("799.00"),
+                ["Travel pouch", "Mini personal care essentials", "Chocolates", "Snack pack", "Wedding welcome note"],
+            ),
+            "wedding-golden-bloom": (
+                "Golden Bloom",
+                Decimal("899.00"),
+                ["Mrida handcrafted candle", "Honey bottle", "Premium tea sachets", "Gourmet cookies", "Personalised tag"],
+            ),
+            "wedding-the-wedding-guest-box": (
+                "The Wedding Guest Box",
+                Decimal("499.00"),
+                ["Mini scented candle", "Wedding keepsake magnet", "Chocolate", "Personalised thank-you tag"],
+            ),
+            "wedding-the-haldi-and-mehendi-box": (
+                "The Haldi & Mehendi Box",
+                Decimal("699.00"),
+                ["Traditional bangles", "Floral hair accessory", "Mini scented candle", "Chocolates", "Occasion-themed packaging"],
+            ),
+            "wedding-heart-and-honey": (
+                "Heart & Honey",
+                Decimal("899.00"),
+                ["Mrida scented candle", "Honey bottle", "Premium chocolates", "Gourmet cookies", "Couple greeting card"],
+            ),
+        }
+        self.assertEqual(len(WEDDING_ITEMS), 6)
+        for key, (title, price, items) in expected_wedding.items():
+            p = Product.objects.get(catalogue_source_key=key)
+            self.assertEqual(p.title, title)
+            self.assertEqual(p.regular_price, price)
+            self.assertEqual(p.whats_included, items)
+            self.assertFalse(p.is_quotation_only)
+
+        expected_corporate = {
+            "corporate-signature-everyday-set": (
+                "A Signature Everyday Set",
+                ["Branded canvas tote", "Journal", "Pen", "Drinkware", "Matching key accessory"],
+            ),
+            "corporate-executive-desk-daily-ritual-set": (
+                "The Executive Desk & Daily Ritual Set",
+                ["Reusable bottle", "Notebook", "Pen", "Hot chocolate", "Refined presentation box"],
+            ),
+            "corporate-keepsake-glassware-set": (
+                "The Keepsake Glassware Set",
+                ["Decorative glassware", "Rich, fabric-lined keepsake case"],
+            ),
+            "corporate-coffee-and-cocoa-duo": (
+                "The Coffee & Cocoa Duo",
+                ["Two textured ceramic mugs", "80 g hot chocolate pack", "Festive greeting card"],
+            ),
+            "corporate-festive-cocoa-box": (
+                "The Festive Cocoa Box",
+                ["Statement mug", "Hot chocolate", "Seasonal message card", "Festive presentation box"],
+            ),
+            "corporate-honey-and-glow-hamper": (
+                "The Honey & Glow Hamper",
+                ["Handcrafted floral candle", "Honey", "Sweet treats", "Nut pouch"],
+            ),
+            "corporate-bloom-and-comfort-hamper": (
+                "The Bloom & Comfort Hamper",
+                ["Decorative candle", "Petite vase with floral accents", "Honey", "Treats", "Premium gift box"],
+            ),
+            "corporate-donut-glow-hamper": (
+                "The Donut Glow Hamper",
+                ["Sculptural donut-style décor piece", "Floral candle", "Honey", "Treats"],
+            ),
+        }
+        self.assertEqual(len(CORPORATE_ITEMS), 8)
+        for key, (title, items) in expected_corporate.items():
+            p = Product.objects.get(catalogue_source_key=key)
+            self.assertEqual(p.title, title)
+            self.assertTrue(p.is_quotation_only)
+            self.assertIsNone(p.regular_price)
+            self.assertEqual(p.whats_included, items)
+
+        # 2. --sync-corrections updates unedited legacy wrong records while preserving manual merchant edits
+        bridesmaid = Product.objects.get(catalogue_source_key="wedding-the-bridesmaid-box")
+        bridesmaid.whats_included = LEGACY_INCORRECT_SNAPSHOTS["wedding-the-bridesmaid-box"]["whats_included"]
+        bridesmaid.title = "Merchant Custom Title"
+        bridesmaid.save(update_fields=["whats_included", "title"])
+        call_command("import_client_catalogues", sync_corrections=True, execute=True)
+        bridesmaid.refresh_from_db()
+        self.assertEqual(bridesmaid.whats_included, expected_wedding["wedding-the-bridesmaid-box"][2])
+        self.assertEqual(bridesmaid.title, "Merchant Custom Title")
+
+        # 3. Publishing & editing a product through Admin immediately updates public catalogue API (cache invalidated)
+        golden = Product.objects.get(catalogue_source_key="wedding-golden-bloom")
+        pub_res = self.admin_client.post(f"/api/v1/admin/products/{golden.id}/publish/")
+        self.assertEqual(pub_res.status_code, 200)
+        self.assertTrue(pub_res.data["is_active"])
+
+        # Prime public catalogue cache
+        first_pub = self.client.get("/api/v1/products/?catalogue_segment=WEDDING")
+        self.assertEqual(first_pub.status_code, 200)
+        self.assertTrue(any(r["slug"] == "golden-bloom" for r in first_pub.data["results"]))
+
+        # Edit title, price, and whats_included via Admin PATCH
+        patch_res = self.admin_client.patch(
+            f"/api/v1/admin/products/{golden.id}/",
+            {
+                "title": "Golden Bloom Festive Edition",
+                "regular_price": "949.00",
+                "whats_included": ["Mrida handcrafted candle", "Artisan honey jar", "Custom gold tag"],
+            },
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, 200)
+
+        # Public API must reflect changes immediately without stale cache
+        second_pub = self.client.get("/api/v1/products/?catalogue_segment=WEDDING")
+        self.assertEqual(second_pub.status_code, 200)
+        updated_row = next(r for r in second_pub.data["results"] if r["slug"] == "golden-bloom")
+        self.assertEqual(updated_row["title"], "Golden Bloom Festive Edition")
+        self.assertEqual(Decimal(updated_row["effective_price"]), Decimal("949.00"))
+        self.assertEqual(
+            updated_row["whats_included"],
+            ["Mrida handcrafted candle", "Artisan honey jar", "Custom gold tag"],
+        )
+
+    def test_catalogue_pdf_upload_replacement_streaming_headers_and_private_media_isolation(self):
+        from pathlib import Path
+        from django.conf import settings
+        from apps.cms.models import WebsiteSettings
+
+        sample_wedding_v1 = SimpleUploadedFile(
+            "wedding_v1.pdf",
+            b"%PDF-1.4\n%Wedding Catalogue v1\n%%EOF\n",
+            content_type="application/pdf",
+        )
+        sample_wedding_v2 = SimpleUploadedFile(
+            "wedding_v2.pdf",
+            b"%PDF-1.4\n%Wedding Catalogue v2\n%%EOF\n",
+            content_type="application/pdf",
+        )
+        sample_corporate_v1 = SimpleUploadedFile(
+            "corporate_v1.pdf",
+            b"%PDF-1.4\n%Corporate Catalogue v1\n%%EOF\n",
+            content_type="application/pdf",
+        )
+
+        # 1. Spoofed non-PDF files must be rejected with 400
+        fake_pdf = SimpleUploadedFile("fake.pdf", b"NOT A PDF HEADER", content_type="application/pdf")
+        bad_res = self.admin_client.patch(
+            "/api/v1/admin/settings/website/",
+            {"wedding_catalogue_pdf": fake_pdf},
+            format="multipart",
+        )
+        self.assertEqual(bad_res.status_code, 400)
+
+        # 2. Admin uploads valid Wedding & Corporate PDFs -> .pdf extension preserved & status reported as uploaded
+        up_res = self.admin_client.patch(
+            "/api/v1/admin/settings/website/",
+            {
+                "show_wedding_catalogue": "true",
+                "show_corporate_catalogue": "true",
+                "wedding_catalogue_pdf": sample_wedding_v1,
+                "corporate_catalogue_pdf": sample_corporate_v1,
+            },
+            format="multipart",
+        )
+        self.assertEqual(up_res.status_code, 200)
+        self.assertTrue(up_res.data["wedding_catalogue_status"]["available"])
+        self.assertEqual(up_res.data["wedding_catalogue_status"]["source"], "uploaded")
+        self.assertTrue(up_res.data["wedding_catalogue_status"]["storage_name"].endswith(".pdf"))
+        self.assertTrue(up_res.data["corporate_catalogue_status"]["available"])
+        self.assertEqual(up_res.data["corporate_catalogue_status"]["source"], "uploaded")
+        self.assertTrue(up_res.data["corporate_catalogue_status"]["storage_name"].endswith(".pdf"))
+        first_wedding_storage = up_res.data["wedding_catalogue_status"]["storage_name"]
+        first_corp_storage = up_res.data["corporate_catalogue_status"]["storage_name"]
+
+        # 3. Replacing Wedding PDF cleans up previous file from storage
+        rep_res = self.admin_client.patch(
+            "/api/v1/admin/settings/website/",
+            {"wedding_catalogue_pdf": sample_wedding_v2},
+            format="multipart",
+        )
+        self.assertEqual(rep_res.status_code, 200)
+        second_wedding_storage = rep_res.data["wedding_catalogue_status"]["storage_name"]
+        self.assertNotEqual(first_wedding_storage, second_wedding_storage)
+        ws = WebsiteSettings.get_solo()
+        self.assertFalse(ws.wedding_catalogue_pdf.storage.exists(first_wedding_storage))
+        self.assertTrue(ws.wedding_catalogue_pdf.storage.exists(second_wedding_storage))
+
+        # Cleanup uploaded test files after test finishes
+        def _cleanup_uploaded():
+            for fname in (second_wedding_storage, first_corp_storage):
+                try:
+                    ws.wedding_catalogue_pdf.storage.delete(fname)
+                except OSError:
+                    pass
+        self.addCleanup(_cleanup_uploaded)
+
+        # 4. Inline view and attachment download headers + streamed PDF bytes for both segments
+        for seg, expected_name, expected_marker in (
+            ("wedding", "Mrida-Living-Wedding-Catalogue.pdf", b"%Wedding Catalogue v2"),
+            ("corporate", "Mrida-Living-Corporate-Gifting-Catalogue.pdf", b"%Corporate Catalogue v1"),
+        ):
+            inline_res = self.client.get(f"/api/v1/catalogues/{seg}/")
+            self.assertEqual(inline_res.status_code, 200)
+            self.assertEqual(inline_res["Content-Type"], "application/pdf")
+            self.assertEqual(inline_res["Content-Disposition"], f'inline; filename="{expected_name}"')
+            self.assertEqual(inline_res["X-Content-Type-Options"], "nosniff")
+            inline_bytes = b"".join(inline_res.streaming_content)
+            self.assertTrue(inline_bytes.startswith(b"%PDF-"))
+            self.assertIn(expected_marker, inline_bytes)
+
+            dl_res = self.client.get(f"/api/v1/catalogues/{seg}/?download=1")
+            self.assertEqual(dl_res.status_code, 200)
+            self.assertEqual(dl_res["Content-Type"], "application/pdf")
+            self.assertEqual(dl_res["Content-Disposition"], f'attachment; filename="{expected_name}"')
+            dl_bytes = b"".join(dl_res.streaming_content)
+            self.assertIn(expected_marker, dl_bytes)
+
+        # 5. Disabling visibility hides each catalogue (HTTP 404)
+        self.admin_client.patch(
+            "/api/v1/admin/settings/website/",
+            {"show_wedding_catalogue": False, "show_corporate_catalogue": False},
+            format="json",
+        )
+        self.assertEqual(self.client.get("/api/v1/catalogues/wedding/").status_code, 404)
+        self.assertEqual(self.client.get("/api/v1/catalogues/corporate/").status_code, 404)
+
+        # 6. Private media directory remains isolated outside MEDIA_ROOT and never served publicly
+        media_root = Path(settings.MEDIA_ROOT).resolve()
+        private_root = Path(settings.PRIVATE_MEDIA_ROOT).resolve()
+        self.assertFalse(private_root.is_relative_to(media_root))
+        self.assertEqual(self.client.get("/private_media/test.pdf").status_code, 404)
+
+    def test_bulk_enquiries_validation_admin_management_and_hidden_event_hospitality_segment(self):
+        from datetime import date, timedelta
+        from apps.cms.models import WebsiteSettings
+
+        # 1. Event & Hospitality segment is configurable in DB & admin, but strictly hidden publicly by default
+        ws = WebsiteSettings.get_solo()
+        self.assertFalse(ws.show_event_hospitality_segment)
+        cat = Category.objects.first()
+        eh_prod = Product.objects.create(
+            title="Prepared Hospitality Welcome Kit",
+            slug="prepared-hospitality-welcome-kit",
+            sku="MLI-EH-PREP-01",
+            category=cat,
+            catalogue_segment="EVENT_HOSPITALITY",
+            description="Prepared draft for future hospitality catalogue.",
+            is_quotation_only=True,
+            is_active=True,
+        )
+        # Public list & detail MUST NOT expose EVENT_HOSPITALITY while disabled
+        pub_eh_list = self.client.get("/api/v1/products/?catalogue_segment=EVENT_HOSPITALITY")
+        self.assertEqual(pub_eh_list.status_code, 200)
+        self.assertEqual(pub_eh_list.data["count"], 0)
+        pub_all = self.client.get("/api/v1/products/")
+        self.assertFalse(any(r["slug"] == eh_prod.slug for r in pub_all.data["results"]))
+        self.assertEqual(self.client.get(f"/api/v1/products/{eh_prod.slug}/").status_code, 404)
+
+        # Admin CAN filter EVENT_HOSPITALITY products
+        adm_eh = self.admin_client.get("/api/v1/admin/products/?catalogue_segment=EVENT_HOSPITALITY")
+        self.assertEqual(adm_eh.status_code, 200)
+        self.assertTrue(any(r["slug"] == eh_prod.slug for r in adm_eh.data["results"]))
+
+        # 2. segment_managed_in_db is True once DB has items for WEDDING (even if unpublished)
+        wed_draft = Product.objects.create(
+            title="Unpublished Wedding Test Box",
+            slug="unpublished-wedding-test-box",
+            sku="MLI-WED-UNPUB-01",
+            category=cat,
+            catalogue_segment="WEDDING",
+            description="Draft wedding item",
+            regular_price=Decimal("899.00"),
+            is_active=False,
+        )
+        pub_wed = self.client.get("/api/v1/products/?catalogue_segment=WEDDING")
+        self.assertEqual(pub_wed.status_code, 200)
+        self.assertTrue(pub_wed.data["segment_managed_in_db"])
+        self.assertFalse(any(r["slug"] == wed_draft.slug for r in pub_wed.data["results"]))
+
+        # 3. Bulk enquiry validation rejects invalid quantity, budget, phone, or past delivery date
+        past_date = (date.today() - timedelta(days=2)).isoformat()
+        future_date = (date.today() + timedelta(days=30)).isoformat()
+        bad_corp = self.client.post("/api/v1/enquiries/corporate/", {
+            "customer_name": "Invalid Bulk",
+            "company_name": "Test Corp",
+            "email": "bad@corp.example",
+            "phone": "123",
+            "required_quantity": 2,
+            "budget_per_hamper": "50.00",
+            "required_delivery_date": past_date,
+        }, format="json")
+        self.assertEqual(bad_corp.status_code, 400)
+        errs = bad_corp.data.get("errors", bad_corp.data)
+        self.assertIn("required_quantity", errs)
+        self.assertIn("budget_per_hamper", errs)
+        self.assertIn("required_delivery_date", errs)
+        self.assertIn("phone", errs)
+
+        # 4. Valid Corporate & Wedding bulk enquiries compute estimated_total_budget and never create Orders
+        orders_before = Order.objects.count()
+        ok_corp = self.client.post("/api/v1/enquiries/corporate/", {
+            "customer_name": "Siddharth Verma",
+            "company_name": "Nandi Ventures",
+            "email": "siddharth@nandi.example",
+            "phone": "9845012399",
+            "required_quantity": 100,
+            "budget_per_hamper": "1250.00",
+            "required_delivery_date": future_date,
+            "selected_collection": "A Signature Everyday Set",
+            "logo_customization_requirements": "Gold foil company logo on lid",
+            "packaging_preferences": "Rigid olive magnetic box",
+        }, format="json")
+        self.assertEqual(ok_corp.status_code, 201)
+        self.assertEqual(Decimal(ok_corp.data["estimated_total_budget"]), Decimal("125000.00"))
+
+        ok_wed = self.client.post("/api/v1/enquiries/wedding/", {
+            "customer_name": "Meghna Reddy",
+            "email": "meghna@example.com",
+            "phone": "9845012388",
+            "event_city": "Mysuru",
+            "event_date": future_date,
+            "required_delivery_date": future_date,
+            "required_quantity": 60,
+            "budget_per_hamper": "999.00",
+            "selected_collection": "The Bridesmaid Box (₹999)",
+            "preferred_color_theme": "Ivory & Gold",
+            "packaging_preferences": "Satin ribbon & personalised tag",
+        }, format="json")
+        self.assertEqual(ok_wed.status_code, 201)
+        self.assertEqual(Decimal(ok_wed.data["estimated_total_budget"]), Decimal("59940.00"))
+        self.assertEqual(Order.objects.count(), orders_before)
+
+        # 5. Unified Admin Bulk Enquiry list, filtering, status update, and CSV export
+        self.assertEqual(self.client.get("/api/v1/admin/enquiries/bulk/").status_code, 403)
+        bulk_list = self.admin_client.get("/api/v1/admin/enquiries/bulk/")
+        self.assertEqual(bulk_list.status_code, 200)
+        self.assertGreaterEqual(bulk_list.data["counts"]["total"], 2)
+
+        corp_only = self.admin_client.get("/api/v1/admin/enquiries/bulk/?segment=CORPORATE&search=Nandi")
+        self.assertEqual(corp_only.status_code, 200)
+        self.assertEqual(corp_only.data["counts"]["total"], 1)
+        self.assertEqual(corp_only.data["results"][0]["company_or_family"], "Nandi Ventures")
+
+        # Update status & internal notes
+        upd = self.admin_client.patch(
+            f"/api/v1/admin/enquiries/corporate/{ok_corp.data['id']}/",
+            {"status": "QUOTATION_SENT", "admin_notes": "Sent tiered quote PDF", "quotation_amount": "120000.00"},
+            format="json",
+        )
+        self.assertEqual(upd.status_code, 200)
+        self.assertEqual(upd.data["status"], "QUOTATION_SENT")
+        self.assertEqual(upd.data["admin_notes"], "Sent tiered quote PDF")
+        self.assertEqual(Order.objects.count(), orders_before)
+
+        # CSV export
+        csv_res = self.admin_client.get("/api/v1/admin/enquiries/bulk/export-csv/")
+        self.assertEqual(csv_res.status_code, 200)
+        self.assertIn("text/csv", csv_res["Content-Type"])
+        csv_text = csv_res.content.decode("utf-8")
+        self.assertIn("Nandi Ventures", csv_text)
+        self.assertIn("Meghna Reddy", csv_text)
+
+

@@ -9,6 +9,7 @@ from PIL import Image, UnidentifiedImageError
 
 ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+ALLOWED_DOCUMENT_EXTENSIONS = {".pdf"}
 
 
 def get_private_storage() -> FileSystemStorage:
@@ -25,6 +26,8 @@ class RandomizedUploadPath:
 
     def __call__(self, instance, filename):
         ext = os.path.splitext(filename)[1].lower()
+        if ext in ALLOWED_DOCUMENT_EXTENSIONS:
+            return f"{self.prefix}/{uuid.uuid4().hex}{ext}"
         if ext not in ALLOWED_IMAGE_EXTENSIONS:
             ext = ".webp"
         return f"{self.prefix}/{uuid.uuid4().hex}{ext}"
@@ -32,6 +35,32 @@ class RandomizedUploadPath:
 
 def randomized_upload_path(prefix: str):
     return RandomizedUploadPath(prefix)
+
+
+def validate_uploaded_pdf(uploaded_file):
+    """Strictly validate uploaded catalogue PDFs: size, .pdf extension, and %PDF- magic header."""
+    if not uploaded_file:
+        return
+    max_bytes = getattr(settings, "MAX_UPLOAD_PDF_BYTES", 20 * 1024 * 1024)
+    if uploaded_file.size > max_bytes:
+        raise ValidationError(f"PDF exceeds maximum allowed size of {max_bytes // (1024 * 1024)} MB.")
+
+    ext = os.path.splitext(uploaded_file.name or "")[1].lower()
+    if ext != ".pdf":
+        raise ValidationError("Only PDF (.pdf) files are permitted for catalogues.")
+
+    try:
+        pos = uploaded_file.tell()
+    except Exception:
+        pos = None
+
+    try:
+        header = uploaded_file.read(5)
+        if header != b"%PDF-":
+            raise ValidationError("Uploaded file is not a valid PDF document.")
+    finally:
+        if pos is not None:
+            uploaded_file.seek(pos)
 
 
 def validate_uploaded_image(uploaded_file):

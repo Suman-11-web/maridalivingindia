@@ -178,20 +178,23 @@ describe('Mrida Living India — Frontend Unit & Component Suite', () => {
     })
   })
 
-  it('7. renders all 8 Corporate Catalogue collections with zero invented ₹0 prices and submits enquiry', async () => {
+  it('7. renders all 8 verified Corporate Catalogue collections with exact contents, zero invented ₹0 prices, and submits enquiry', async () => {
     wrap(<CorporateGiftingPage />)
-    const corpTitles = [
-      'Signature Everyday Set',
-      'Executive Desk & Daily Ritual Set',
-      'Keepsake Glassware Set',
-      'Coffee & Cocoa Duo',
-      'Festive Cocoa Box',
-      'Honey & Glow Hamper',
-      'Bloom & Comfort Hamper',
-      'Donut Glow Hamper',
+    const corpExpected: [string, string[]][] = [
+      ['A Signature Everyday Set', ['Branded canvas tote', 'Journal', 'Pen', 'Drinkware', 'Matching key accessory']],
+      ['The Executive Desk & Daily Ritual Set', ['Reusable bottle', 'Notebook', 'Pen', 'Hot chocolate', 'Refined presentation box']],
+      ['The Keepsake Glassware Set', ['Decorative glassware', 'Rich, fabric-lined keepsake case']],
+      ['The Coffee & Cocoa Duo', ['Two textured ceramic mugs', '80 g hot chocolate pack', 'Festive greeting card']],
+      ['The Festive Cocoa Box', ['Statement mug', 'Hot chocolate', 'Seasonal message card', 'Festive presentation box']],
+      ['The Honey & Glow Hamper', ['Handcrafted floral candle', 'Honey', 'Sweet treats', 'Nut pouch']],
+      ['The Bloom & Comfort Hamper', ['Decorative candle', 'Petite vase with floral accents', 'Honey', 'Treats', 'Premium gift box']],
+      ['The Donut Glow Hamper', ['Sculptural donut-style décor piece', 'Floral candle', 'Honey', 'Treats']],
     ]
-    for (const title of corpTitles) {
+    for (const [title, items] of corpExpected) {
       expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
+      for (const item of items) {
+        expect(screen.getAllByText(item).length).toBeGreaterThanOrEqual(1)
+      }
     }
     expect(screen.queryByText(/₹\s*0\b/)).not.toBeInTheDocument()
 
@@ -205,23 +208,28 @@ describe('Mrida Living India — Frontend Unit & Component Suite', () => {
     })
   })
 
-  it('8. renders all 6 Wedding Catalogue collections with exact prices and submits enquiry', async () => {
+  it('8. renders all 6 verified Wedding Catalogue collections with exact contents & prices and submits enquiry', async () => {
     wrap(<WeddingGiftingPage />)
-    const weddingTitles = [
-      'The Bridesmaid Box',
-      'Welcome Essentials',
-      'Golden Bloom',
-      'The Wedding Guest Box',
-      'The Haldi & Mehendi Box',
-      'Heart & Honey',
+    const weddingExpected: [string, string, string[]][] = [
+      ['The Bridesmaid Box', '₹999', ['Satin scrunchie', 'Compact mirror', 'Mini scented candle', 'Chocolate', 'Personalised bridesmaid note']],
+      ['Welcome Essentials', '₹799', ['Travel pouch', 'Mini personal care essentials', 'Chocolates', 'Snack pack', 'Wedding welcome note']],
+      ['Golden Bloom', '₹899', ['Mrida handcrafted candle', 'Honey bottle', 'Premium tea sachets', 'Gourmet cookies', 'Personalised tag']],
+      ['The Wedding Guest Box', '₹499', ['Mini scented candle', 'Wedding keepsake magnet', 'Chocolate', 'Personalised thank-you tag']],
+      ['The Haldi & Mehendi Box', '₹699', ['Traditional bangles', 'Floral hair accessory', 'Mini scented candle', 'Chocolates', 'Occasion-themed packaging']],
+      ['Heart & Honey', '₹899', ['Mrida scented candle', 'Honey bottle', 'Premium chocolates', 'Gourmet cookies', 'Couple greeting card']],
     ]
-    for (const title of weddingTitles) {
-      expect(screen.getByText(title)).toBeInTheDocument()
+    for (const [title, price, items] of weddingExpected) {
+      expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
+      expect(screen.getAllByText(price).length).toBeGreaterThanOrEqual(1)
+      for (const item of items) {
+        expect(screen.getAllByText(item).length).toBeGreaterThanOrEqual(1)
+      }
     }
-    expect(screen.getByText('₹999')).toBeInTheDocument()
-    expect(screen.getByText('₹799')).toBeInTheDocument()
-    expect(screen.getByText('₹499')).toBeInTheDocument()
-    expect(screen.getByText('₹699')).toBeInTheDocument()
+    // Regression guard: old wrong placeholder items must never appear
+    expect(screen.queryByText('1 Tumbler')).not.toBeInTheDocument()
+    expect(screen.queryByText('1 Glass Sipper')).not.toBeInTheDocument()
+    expect(screen.queryByText('1 Heart Mug')).not.toBeInTheDocument()
+    expect(screen.queryByText('1 Handmade Soap')).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByPlaceholderText('Your Name *'), { target: { value: 'Nandini' } })
     fireEvent.change(screen.getByPlaceholderText('Email *'), { target: { value: 'n@example.com' } })
@@ -246,4 +254,141 @@ describe('Mrida Living India — Frontend Unit & Component Suite', () => {
     expect(screen.getByText('Mrida Living')).toBeInTheDocument()
     expect(screen.queryByText('Mrida Living India')).not.toBeInTheDocument()
   })
+
+  it('10. reflects Admin DB edits live on WeddingGiftingPage and CorporateGiftingPage without hardcoded data overriding DB', async () => {
+    const editedWeddingProduct: Product = {
+      ...sampleProduct,
+      id: 901,
+      title: 'The Bridesmaid Box — Royal Edition',
+      slug: 'the-bridesmaid-box',
+      catalogue_segment: 'WEDDING',
+      catalogue_source_key: 'wedding-the-bridesmaid-box',
+      regular_price: '1199.00',
+      discount_price: null,
+      effective_price: '1199.00',
+      is_quotation_only: false,
+      description: 'Updated directly from Admin Dashboard.',
+      whats_included: ['Silk scrunchie', 'Gold pocket mirror', 'Bespoke wax-sealed note'],
+      primary_image: '/images/catalogues/wedding/the-bridesmaid-box.webp',
+    }
+    const editedCorporateProduct: Product = {
+      ...sampleProduct,
+      id: 902,
+      title: 'A Signature Everyday Set — Executive Pro',
+      slug: 'signature-everyday-set',
+      catalogue_segment: 'CORPORATE',
+      catalogue_source_key: 'corporate-signature-everyday-set',
+      regular_price: null,
+      discount_price: null,
+      effective_price: null,
+      is_quotation_only: true,
+      description: 'Updated corporate executive kit from Admin Dashboard.',
+      whats_included: ['Monogrammed canvas tote', 'Leatherette journal', 'Branded pen'],
+      primary_image: '/images/catalogues/corporate/signature-everyday-set.webp',
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('catalogue_segment=WEDDING')) {
+          return new Response(JSON.stringify({ count: 1, results: [editedWeddingProduct] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        if (url.includes('catalogue_segment=CORPORATE')) {
+          return new Response(JSON.stringify({ count: 1, results: [editedCorporateProduct] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response(JSON.stringify({ count: 0, results: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      })
+    )
+
+    const { unmount } = wrap(<WeddingGiftingPage />)
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'The Bridesmaid Box — Royal Edition' })).toBeInTheDocument()
+      expect(screen.getByText('Silk scrunchie')).toBeInTheDocument()
+      expect(screen.getByText('Gold pocket mirror')).toBeInTheDocument()
+    })
+    unmount()
+
+    wrap(<CorporateGiftingPage />)
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'A Signature Everyday Set — Executive Pro' })).toBeInTheDocument()
+      expect(screen.getByText('Monogrammed canvas tote')).toBeInTheDocument()
+      expect(screen.queryByText(/₹\s*0\b/)).not.toBeInTheDocument()
+    })
+  })
+
+  it('11. respects segment_managed_in_db authority so unpublished items never reappear and computes live Estimated Total Budget', async () => {
+    const onlyPublishedWedding: Product = {
+      ...sampleProduct,
+      id: 905,
+      title: 'The Bridesmaid Box',
+      slug: 'the-bridesmaid-box',
+      catalogue_segment: 'WEDDING',
+      catalogue_source_key: 'wedding-the-bridesmaid-box',
+      regular_price: '999.00',
+      discount_price: null,
+      effective_price: '999.00',
+      is_quotation_only: false,
+      whats_included: ['Satin scrunchie', 'Compact mirror'],
+      primary_image: '/images/catalogues/wedding/the-bridesmaid-box.webp',
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('catalogue_segment=WEDDING')) {
+          return new Response(
+            JSON.stringify({ count: 1, segment_managed_in_db: true, results: [onlyPublishedWedding] }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        return new Response(JSON.stringify({ count: 0, results: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      })
+    )
+
+    wrap(<WeddingGiftingPage />)
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'The Bridesmaid Box' })).toBeInTheDocument()
+      // Unpublished items must NOT reappear from static fallback when DB manages the segment
+      expect(screen.queryByRole('heading', { name: 'Welcome Essentials' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Golden Bloom' })).not.toBeInTheDocument()
+    })
+
+    // Live Estimated Total Budget calculation (100 * ₹900 = ₹90,000)
+    fireEvent.change(screen.getByLabelText(/Required Quantity/i), { target: { value: '100' } })
+    fireEvent.change(screen.getByLabelText(/Budget per Hamper/i), { target: { value: '900' } })
+    expect(screen.getByText(/₹90,000/)).toBeInTheDocument()
+    expect(screen.getByText(/not a confirmed quotation/i)).toBeInTheDocument()
+  })
+
+  it('12. hides EventHospitalityPage behind NotFoundPage while show_event_hospitality_segment is disabled', async () => {
+    const { EventHospitalityPage } = await import('../pages/EventHospitalityPage')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(JSON.stringify({ show_event_hospitality_segment: false }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+    )
+    wrap(<EventHospitalityPage />)
+    await waitFor(() => {
+      expect(screen.getByText(/Page Not Found/i)).toBeInTheDocument()
+    })
+  })
 })
+

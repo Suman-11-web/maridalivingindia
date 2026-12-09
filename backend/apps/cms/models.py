@@ -1,6 +1,6 @@
 from decimal import Decimal
 from django.db import models
-from apps.core_utils import randomized_upload_path, validate_uploaded_image
+from apps.core_utils import randomized_upload_path, validate_uploaded_image, validate_uploaded_pdf
 
 
 class WebsiteSettings(models.Model):
@@ -84,13 +84,16 @@ class WebsiteSettings(models.Model):
     )
     show_wedding_catalogue = models.BooleanField(default=True)
     show_corporate_catalogue = models.BooleanField(default=True)
+    show_event_hospitality_segment = models.BooleanField(default=False)
     wedding_catalogue_pdf = models.FileField(
         upload_to=randomized_upload_path("catalogues"),
+        validators=[validate_uploaded_pdf],
         null=True,
         blank=True,
     )
     corporate_catalogue_pdf = models.FileField(
         upload_to=randomized_upload_path("catalogues"),
+        validators=[validate_uploaded_pdf],
         null=True,
         blank=True,
     )

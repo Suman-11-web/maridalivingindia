@@ -15,6 +15,7 @@ interface ProductFormState {
   category: string
   short_description: string
   description: string
+  whats_included_text: string
   regular_price: string
   discount_price: string
   is_quotation_only: boolean
@@ -38,6 +39,7 @@ const EMPTY_FORM: ProductFormState = {
   category: '',
   short_description: '',
   description: '',
+  whats_included_text: '',
   regular_price: '',
   discount_price: '',
   is_quotation_only: false,
@@ -57,6 +59,7 @@ const EMPTY_FORM: ProductFormState = {
 export function AdminProductsPage() {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
+  const [segmentFilter, setSegmentFilter] = useState('')
   const [archivedFilter, setArchivedFilter] = useState('false')
   const [page, setPage] = useState(1)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
@@ -81,6 +84,8 @@ export function AdminProductsPage() {
     queryClient.invalidateQueries({ queryKey: ['product'] })
     queryClient.invalidateQueries({ queryKey: ['bestsellers'] })
     queryClient.invalidateQueries({ queryKey: ['featured-products'] })
+    queryClient.invalidateQueries({ queryKey: ['wedding-catalogue-products'] })
+    queryClient.invalidateQueries({ queryKey: ['corporate-catalogue-products'] })
   }
   const [primaryImageFile, setPrimaryImageFile] = useState<File | null>(null)
   const [primaryImagePreview, setPrimaryImagePreview] = useState<string | null>(null)
@@ -92,6 +97,7 @@ export function AdminProductsPage() {
 
   const qs = new URLSearchParams()
   if (search.trim()) qs.set('search', search.trim())
+  if (segmentFilter) qs.set('catalogue_segment', segmentFilter)
   if (archivedFilter) qs.set('archived', archivedFilter)
   qs.set('page', String(page))
 
@@ -185,6 +191,7 @@ export function AdminProductsPage() {
         category: String(detail.category || ''),
         short_description: detail.short_description || '',
         description: detail.description || '',
+        whats_included_text: Array.isArray(detail.whats_included) ? detail.whats_included.join('\n') : '',
         regular_price: detail.regular_price != null ? String(detail.regular_price) : '',
         discount_price: detail.discount_price ? String(detail.discount_price) : '',
         is_quotation_only: Boolean(detail.is_quotation_only),
@@ -222,8 +229,14 @@ export function AdminProductsPage() {
     }
     setSaving(true)
     try {
+      const { whats_included_text, ...restForm } = form
+      const whatsIncluded = whats_included_text
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
       const payload = {
-        ...form,
+        ...restForm,
+        whats_included: whatsIncluded,
         category: Number(form.category || categories[0]?.id),
         regular_price: form.is_quotation_only ? null : form.regular_price,
         discount_price: form.is_quotation_only ? null : (form.discount_price ? form.discount_price : null),
@@ -355,7 +368,7 @@ export function AdminProductsPage() {
     })
     const refreshed = await apiRequest(`/admin/products/${editingProduct.id}/`)
     setEditingProduct(refreshed)
-    refetch()
+    invalidateCatalogueCaches()
     notify('Updated primary product image.')
   }
 
@@ -364,26 +377,26 @@ export function AdminProductsPage() {
     await apiRequest(`/admin/products/${editingProduct.id}/images/${imgId}/`, { method: 'DELETE' })
     const refreshed = await apiRequest(`/admin/products/${editingProduct.id}/`)
     setEditingProduct(refreshed)
-    refetch()
+    invalidateCatalogueCaches()
     notify('Removed product image.')
   }
 
   const togglePublish = async (id: number) => {
     const res = await apiRequest(`/admin/products/${id}/publish/`, { method: 'POST' })
     notify(res.is_active ? 'Product published to storefront.' : 'Product unpublished (saved as Draft).')
-    refetch()
+    invalidateCatalogueCaches()
   }
 
   const duplicateProduct = async (id: number) => {
     const clone = await apiRequest(`/admin/products/${id}/duplicate/`, { method: 'POST' })
     notify(`Duplicated as "${clone.title}" (Draft).`)
-    refetch()
+    invalidateCatalogueCaches()
   }
 
   const toggleArchive = async (id: number) => {
     const res = await apiRequest(`/admin/products/${id}/archive/`, { method: 'POST' })
     notify(res.is_archived ? 'Product archived.' : 'Product restored.')
-    refetch()
+    invalidateCatalogueCaches()
   }
 
   const safeDelete = async (p: any) => {
@@ -391,7 +404,7 @@ export function AdminProductsPage() {
     try {
       const res = await apiRequest(`/admin/products/${p.id}/`, { method: 'DELETE' })
       notify(res.message || 'Product removed.')
-      refetch()
+      invalidateCatalogueCaches()
     } catch (err: any) {
       notify(err.message, 'err')
     }
@@ -405,7 +418,7 @@ export function AdminProductsPage() {
     })
     notify(`Applied "${action}" to ${selectedIds.length} products.`)
     setSelectedIds([])
-    refetch()
+    invalidateCatalogueCaches()
   }
 
   const discountPct =
@@ -496,6 +509,19 @@ export function AdminProductsPage() {
             className="bg-white border border-[#EDE2D2] px-3.5 py-2 text-xs w-64"
           />
           <select
+            aria-label="Filter by catalogue segment"
+            value={segmentFilter}
+            onChange={(e) => { setSegmentFilter(e.target.value); setPage(1) }}
+            className="bg-white border border-[#EDE2D2] px-3 py-2 text-xs"
+          >
+            <option value="">All Segments</option>
+            <option value="STANDARD">Standard Storefront</option>
+            <option value="WEDDING">Wedding Catalogue</option>
+            <option value="CORPORATE">Corporate Catalogue</option>
+            <option value="EVENT_HOSPITALITY">Event &amp; Hospitality (Unpublished)</option>
+          </select>
+          <select
+            aria-label="Filter by archive status"
             value={archivedFilter}
             onChange={(e) => { setArchivedFilter(e.target.value); setPage(1) }}
             className="bg-white border border-[#EDE2D2] px-3 py-2 text-xs"
@@ -644,10 +670,20 @@ export function AdminProductsPage() {
                   <div className="md:col-span-2 space-y-2">
                     <p className="text-lg font-serif-luxury font-semibold text-[#252E17]">{editingProduct.title}</p>
                     <p><strong>SKU:</strong> {editingProduct.sku} · <strong>Category:</strong> {editingProduct.category_name}</p>
-                    <p><strong>Regular Price:</strong> {formatINR(editingProduct.regular_price)} {editingProduct.discount_price ? `· Sale: ${formatINR(editingProduct.discount_price)}` : ''}</p>
+                    <p><strong>Regular Price:</strong> {editingProduct.is_quotation_only || editingProduct.regular_price == null ? 'Pricing on Request' : formatINR(editingProduct.regular_price)} {editingProduct.discount_price ? `· Sale: ${formatINR(editingProduct.discount_price)}` : ''}</p>
                     <p><strong>Stock:</strong> {editingProduct.stock_quantity} (Low alert: {editingProduct.low_stock_threshold})</p>
                     <p><strong>Dimensions:</strong> {editingProduct.weight_grams}g · {editingProduct.length_cm} × {editingProduct.breadth_cm} × {editingProduct.height_cm} cm</p>
                     <p className="text-[#6B645A] pt-2">{editingProduct.description}</p>
+                    {Array.isArray(editingProduct.whats_included) && editingProduct.whats_included.length > 0 && (
+                      <div className="pt-2">
+                        <p className="font-semibold text-[#252E17] mb-1">What&apos;s Included:</p>
+                        <ul className="list-disc list-inside text-[#6B645A] space-y-0.5">
+                          {editingProduct.whats_included.map((item: string, idx: number) => (
+                            <li key={idx}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     <div className="pt-4 flex gap-2">
                       <button onClick={() => setModalMode('edit')} className="btn-olive px-5 py-2 text-xs uppercase tracking-wider">Edit This Product</button>
                       <button onClick={() => setModalMode(null)} className="border border-[#39451F] px-5 py-2 text-xs uppercase tracking-wider">Close</button>
@@ -662,8 +698,10 @@ export function AdminProductsPage() {
                   <legend className="px-2 font-semibold uppercase tracking-widest text-[#39451F]">Basic Information</legend>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block font-medium text-[#252E17] mb-1">Product Name *</label>
+                      <label htmlFor="product-title" className="block font-medium text-[#252E17] mb-1">Product Name *</label>
                       <input
+                        id="product-title"
+                        data-testid="product-title-input"
                         required
                         value={form.title}
                         onChange={(e) =>
@@ -677,12 +715,12 @@ export function AdminProductsPage() {
                       />
                     </div>
                     <div>
-                      <label className="block font-medium text-[#252E17] mb-1">URL Slug *</label>
-                      <input required value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2 rounded-xs font-mono" />
+                      <label htmlFor="product-slug" className="block font-medium text-[#252E17] mb-1">URL Slug *</label>
+                      <input id="product-slug" data-testid="product-slug-input" required value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2 rounded-xs font-mono" />
                     </div>
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <label className="block font-medium text-[#252E17]">Unique SKU *</label>
+                        <label htmlFor="product-sku" className="block font-medium text-[#252E17]">Unique SKU *</label>
                         <button
                           type="button"
                           onClick={() => {
@@ -695,22 +733,34 @@ export function AdminProductsPage() {
                           Auto-generate
                         </button>
                       </div>
-                      <input required value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value.toUpperCase() })} className="w-full border border-[#EDE2D2] px-3 py-2 rounded-xs font-mono" />
+                      <input id="product-sku" data-testid="product-sku-input" required value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value.toUpperCase() })} className="w-full border border-[#EDE2D2] px-3 py-2 rounded-xs font-mono" />
                     </div>
                     <div>
-                      <label className="block font-medium text-[#252E17] mb-1">Category *</label>
-                      <select required value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2 rounded-xs bg-white">
+                      <label htmlFor="product-category" className="block font-medium text-[#252E17] mb-1">Category *</label>
+                      <select id="product-category" data-testid="product-category-select" required value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2 rounded-xs bg-white">
                         {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                       </select>
                     </div>
                   </div>
                   <div>
-                    <label className="block font-medium text-[#252E17] mb-1">Short Description</label>
-                    <input value={form.short_description} onChange={(e) => setForm({ ...form, short_description: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2 rounded-xs" />
+                    <label htmlFor="product-short-description" className="block font-medium text-[#252E17] mb-1">Short Description</label>
+                    <input id="product-short-description" data-testid="product-short-description-input" value={form.short_description} onChange={(e) => setForm({ ...form, short_description: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2 rounded-xs" />
                   </div>
                   <div>
-                    <label className="block font-medium text-[#252E17] mb-1">Full Description *</label>
-                    <textarea required rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2 rounded-xs" />
+                    <label htmlFor="product-description" className="block font-medium text-[#252E17] mb-1">Full Description *</label>
+                    <textarea id="product-description" data-testid="product-description-input" required rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2 rounded-xs" />
+                  </div>
+                  <div>
+                    <label htmlFor="product-whats-included" className="block font-medium text-[#252E17] mb-1">What&apos;s Included <span className="font-normal text-[#6B645A]">(one item per line — displayed on Wedding, Corporate &amp; Product pages)</span></label>
+                    <textarea
+                      id="product-whats-included"
+                      data-testid="product-whats-included-input"
+                      rows={4}
+                      value={form.whats_included_text}
+                      onChange={(e) => setForm({ ...form, whats_included_text: e.target.value })}
+                      placeholder={'Satin scrunchie\nCompact mirror\nMini scented candle\nChocolate\nPersonalised bridesmaid note'}
+                      className="w-full border border-[#EDE2D2] px-3 py-2 rounded-xs"
+                    />
                   </div>
                 </fieldset>
 
@@ -728,8 +778,10 @@ export function AdminProductsPage() {
                       Quotation-Only Product (Custom Pricing — No Online Checkout)
                     </label>
                     <div className="flex items-center gap-2">
-                      <label className="font-medium text-[#252E17]">Catalogue Segment:</label>
+                      <label htmlFor="product-catalogue-segment" className="font-medium text-[#252E17]">Catalogue Segment:</label>
                       <select
+                        id="product-catalogue-segment"
+                        data-testid="product-catalogue-segment-select"
                         value={form.catalogue_segment}
                         onChange={(e) => setForm({ ...form, catalogue_segment: e.target.value })}
                         className="border border-[#EDE2D2] px-3 py-1.5 bg-white"
@@ -737,26 +789,27 @@ export function AdminProductsPage() {
                         <option value="STANDARD">Standard Storefront</option>
                         <option value="WEDDING">Wedding Catalogue</option>
                         <option value="CORPORATE">Corporate Catalogue</option>
+                        <option value="EVENT_HOSPITALITY">Event &amp; Hospitality Catalogue (Unpublished)</option>
                       </select>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                     <div>
-                      <label className="block font-medium text-[#252E17] mb-1">Regular Price (₹){form.is_quotation_only ? '' : ' *'}</label>
-                      <input required={!form.is_quotation_only} disabled={form.is_quotation_only} type="number" step="0.01" min="1" placeholder={form.is_quotation_only ? 'Price on Request' : ''} value={form.regular_price} onChange={(e) => setForm({ ...form, regular_price: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2 disabled:bg-[#FAF6ED] disabled:text-[#929D79]" />
+                      <label htmlFor="product-regular-price" className="block font-medium text-[#252E17] mb-1">Regular Price (₹){form.is_quotation_only ? '' : ' *'}</label>
+                      <input id="product-regular-price" data-testid="product-regular-price-input" required={!form.is_quotation_only} disabled={form.is_quotation_only} type="number" step="0.01" min="1" placeholder={form.is_quotation_only ? 'Price on Request' : ''} value={form.regular_price} onChange={(e) => setForm({ ...form, regular_price: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2 disabled:bg-[#FAF6ED] disabled:text-[#929D79]" />
                     </div>
                     <div>
-                      <label className="block font-medium text-[#252E17] mb-1">Discounted Price (₹)</label>
-                      <input disabled={form.is_quotation_only} type="number" step="0.01" min="1" value={form.discount_price} onChange={(e) => setForm({ ...form, discount_price: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2 disabled:bg-[#FAF6ED]" />
+                      <label htmlFor="product-discount-price" className="block font-medium text-[#252E17] mb-1">Discounted Price (₹)</label>
+                      <input id="product-discount-price" data-testid="product-discount-price-input" disabled={form.is_quotation_only} type="number" step="0.01" min="1" value={form.discount_price} onChange={(e) => setForm({ ...form, discount_price: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2 disabled:bg-[#FAF6ED]" />
                       {!form.is_quotation_only && discountPct > 0 && <p className="text-[11px] text-[#39451F] mt-1 font-medium">Discount: {discountPct}% off</p>}
                     </div>
                     <div>
-                      <label className="block font-medium text-[#252E17] mb-1">Available Stock *</label>
-                      <input required type="number" min="0" value={form.stock_quantity} onChange={(e) => setForm({ ...form, stock_quantity: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2" />
+                      <label htmlFor="product-stock-quantity" className="block font-medium text-[#252E17] mb-1">Available Stock *</label>
+                      <input id="product-stock-quantity" data-testid="product-stock-quantity-input" required type="number" min="0" value={form.stock_quantity} onChange={(e) => setForm({ ...form, stock_quantity: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2" />
                     </div>
                     <div>
-                      <label className="block font-medium text-[#252E17] mb-1">Low-Stock Threshold</label>
-                      <input type="number" min="0" value={form.low_stock_threshold} onChange={(e) => setForm({ ...form, low_stock_threshold: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2" />
+                      <label htmlFor="product-low-stock-threshold" className="block font-medium text-[#252E17] mb-1">Low-Stock Threshold</label>
+                      <input id="product-low-stock-threshold" data-testid="product-low-stock-threshold-input" type="number" min="0" value={form.low_stock_threshold} onChange={(e) => setForm({ ...form, low_stock_threshold: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2" />
                     </div>
                   </div>
                 </fieldset>
