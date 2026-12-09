@@ -17,7 +17,7 @@ class WebsiteSettings(models.Model):
     tagline = models.CharField(max_length=220, default="Your Vision, Beautifully Curated.")
     announcement_bar_text = models.CharField(
         max_length=240,
-        default="Complimentary Pan-India Shipping on Orders Above ₹3,000 · Bespoke Wedding & Corporate Curation in Bengaluru",
+        default="Your Vision, Beautifully Curated. · Bespoke Wedding & Corporate Gifting Hampers",
     )
     announcement_bar_enabled = models.BooleanField(default=True)
     maintenance_mode = models.BooleanField(default=False)
@@ -70,17 +70,29 @@ class WebsiteSettings(models.Model):
     )
 
     footer_about = models.TextField(
-        default="Bengaluru-based luxury gifting house crafting bespoke wedding hampers, corporate ensembles, artisanal soy candles, and thoughtful return gifts."
+        default="Luxury gifting atelier crafting bespoke wedding hampers, corporate ensembles, artisanal soy candles, and thoughtful return gifts."
     )
     shipping_info_summary = models.TextField(
-        default="Handcrafted and dispatched from Bengaluru within 2–4 business days. Express delivery available across Bengaluru; insured courier delivery across India."
+        default="Handcrafted to order and dispatched within 2–4 business days in signature protective packaging."
     )
     default_seo_title = models.CharField(
-        max_length=180, default="Mrida Living India | Luxury Gifting & Customised Hampers in Bengaluru"
+        max_length=180, default="Mrida Living India | Luxury Gifting & Customised Hampers"
     )
     default_seo_description = models.CharField(
         max_length=320,
-        default="Discover luxury customised gift hampers, wedding & bridesmaid curation, corporate gifting, and artisanal candles from Mrida Living India, Bengaluru.",
+        default="Discover luxury customised gift hampers, wedding & bridesmaid curation, corporate gifting, and artisanal candles from Mrida Living India.",
+    )
+    show_wedding_catalogue = models.BooleanField(default=True)
+    show_corporate_catalogue = models.BooleanField(default=True)
+    wedding_catalogue_pdf = models.FileField(
+        upload_to=randomized_upload_path("catalogues"),
+        null=True,
+        blank=True,
+    )
+    corporate_catalogue_pdf = models.FileField(
+        upload_to=randomized_upload_path("catalogues"),
+        null=True,
+        blank=True,
     )
     navigation_links = models.JSONField(default=list, blank=True)
     updated_at = models.DateTimeField(auto_now=True)

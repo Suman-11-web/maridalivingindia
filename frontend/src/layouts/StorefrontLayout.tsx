@@ -38,7 +38,7 @@ const NAV_LINKS = [
   { label: 'Wedding & Occasions', path: '/wedding-gifting', icon: Gift, subtitle: 'Trousseau & Favours' },
   { label: 'Corporate Gifting', path: '/corporate-gifting', icon: Briefcase, subtitle: 'Bespoke Bulk Orders' },
   { label: 'About Us', path: '/about', icon: Info, subtitle: 'Our Craft & Story' },
-  { label: 'Contact', path: '/contact', icon: Mail, subtitle: 'Bengaluru Concierge' },
+  { label: 'Contact', path: '/contact', icon: Mail, subtitle: 'Gifting Concierge' },
 ]
 
 const QUICK_COLLECTIONS = [
@@ -142,24 +142,24 @@ export function StorefrontLayout() {
             : 'bg-[#FAF6ED]/95 backdrop-blur-md border-b border-[#E8DFCE]'
         }`}
       >
-        <div className="luxury-container h-20 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className="luxury-container h-20 flex items-center justify-between gap-2 xl:gap-4">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <motion.button
               whileTap={{ scale: 0.92 }}
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden w-10 h-10 rounded-full border border-[#E2D6C1] bg-white/80 flex items-center justify-center text-[#252E17] hover:border-[#C6A46B] hover:text-[#39451F] transition shadow-2xs"
+              className="lg:hidden w-10 h-10 rounded-full border border-[#E2D6C1] bg-white/80 flex items-center justify-center text-[#252E17] hover:border-[#C6A46B] hover:text-[#39451F] transition shadow-2xs shrink-0"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
             </motion.button>
-            <Link to="/" aria-label="Mrida Living India Home" className="shrink-0">
-              <LotusLogo />
+            <Link to="/" aria-label="Mrida Living India Home" className="shrink-0 min-w-0">
+              <LotusLogo fullName={location.pathname === '/'} />
             </Link>
           </div>
 
           {/* Premium Animated Desktop Pill Navigation */}
           <nav
-            className="hidden lg:flex items-center gap-1 bg-white/75 backdrop-blur-md px-2 py-1.5 rounded-full border border-[#E6D9C2] shadow-[0_4px_20px_-14px_rgba(37,46,23,0.22)]"
+            className="hidden lg:flex items-center gap-0.5 xl:gap-1 bg-white/75 backdrop-blur-md px-1.5 xl:px-2 py-1.5 rounded-full border border-[#E6D9C2] shadow-[0_4px_20px_-14px_rgba(37,46,23,0.22)] shrink-0"
             aria-label="Main navigation"
           >
             {NAV_LINKS.map((link) => {
@@ -168,7 +168,7 @@ export function StorefrontLayout() {
                 <Link
                   key={link.path}
                   to={link.path}
-                  className={`relative px-3.5 py-2 rounded-full text-[12.5px] font-medium tracking-[0.02em] transition-colors duration-200 ${
+                  className={`relative px-2.5 xl:px-3.5 py-2 rounded-full text-[11.5px] xl:text-[12.5px] font-medium tracking-[0.015em] whitespace-nowrap transition-colors duration-200 ${
                     active ? 'text-[#FAF6ED]' : 'text-[#2E2922] hover:text-[#39451F]'
                   }`}
                 >
@@ -299,10 +299,10 @@ export function StorefrontLayout() {
             >
               {/* Luxury Dark Olive Drawer Header */}
               <div className="bg-[#252E17] text-[#FAF6ED] px-6 py-5 flex items-center justify-between border-b border-[#C6A46B]/30">
-                <div>
-                  <LotusLogo light />
+                <div className="min-w-0">
+                  <LotusLogo light fullName={location.pathname === '/'} />
                   <p className="text-[10px] tracking-[0.22em] uppercase text-[#C6A46B] mt-2">
-                    Your Vision, Beautifully Curated
+                    Your Vision, Beautifully Curated.
                   </p>
                 </div>
                 <motion.button
@@ -422,10 +422,10 @@ export function StorefrontLayout() {
       <footer style={{ backgroundColor: 'var(--color-forest)', color: 'var(--color-ivory)' }} className="mt-20">
         <div className="luxury-container py-16 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
           <div>
-            <LotusLogo light />
+            <LotusLogo light fullName={location.pathname === '/'} />
             <p className="mt-4 text-sm text-[#EDE2D2]/80 leading-relaxed">
               {settings?.footer_about ||
-                'Bengaluru-based luxury gifting house crafting bespoke wedding hampers, corporate ensembles, artisanal soy candles, and return gifts.'}
+                'Luxury gifting house crafting bespoke wedding hampers, corporate ensembles, artisanal soy candles, and return gifts delivered across India.'}
             </p>
             <p className="mt-3 text-xs text-[#C6A46B] tracking-wider uppercase">
               {settings?.tagline || 'Your Vision, Beautifully Curated.'}
@@ -461,9 +461,9 @@ export function StorefrontLayout() {
           </div>
 
           <div>
-            <h3 className="font-serif-luxury text-xl text-[#C6A46B] mb-4">Bengaluru Atelier</h3>
+            <h3 className="font-serif-luxury text-xl text-[#C6A46B] mb-4">Gifting Concierge</h3>
             <p className="text-sm text-[#EDE2D2]/80 leading-relaxed">
-              {settings?.studio_address || 'Bengaluru, Karnataka, India'}
+              Pan-India delivery for weddings, corporate gifting, and bespoke celebrations.
             </p>
             <p className="mt-2.5 text-sm text-[#EDE2D2]">
               WhatsApp &amp; Phone:{' '}
@@ -499,7 +499,7 @@ export function StorefrontLayout() {
           </div>
         </div>
         <div className="border-t border-white/10 py-5 text-center text-xs text-[#929D79]">
-          © {new Date().getFullYear()} {settings?.brand_name || 'Mrida Living India'}. All rights reserved. Crafted in Bengaluru.
+          © {new Date().getFullYear()} {settings?.brand_name || 'Mrida Living India'}. All rights reserved.
         </div>
       </footer>
 

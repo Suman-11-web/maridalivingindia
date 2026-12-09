@@ -2,34 +2,63 @@ interface LotusLogoProps {
   className?: string
   light?: boolean
   showWordmark?: boolean
+  /** Display full "Mrida Living India" on a single line (used on Homepage / legal / invoices). */
+  fullName?: boolean
+  showTagline?: boolean
+  size?: 'sm' | 'md' | 'lg'
 }
 
-export function LotusLogo({ className = '', light = false, showWordmark = true }: LotusLogoProps) {
-  const stroke = light ? '#FAF6ED' : '#39451F'
-  const gold = '#C6A46B'
+export function LotusLogo({
+  className = '',
+  light = false,
+  showWordmark = true,
+  fullName = false,
+  showTagline = false,
+  size = 'md',
+}: LotusLogoProps) {
+  const markSizeClass =
+    size === 'sm'
+      ? 'h-6 w-auto'
+      : size === 'lg'
+        ? 'h-10 sm:h-11 w-auto'
+        : 'h-7 sm:h-8 w-auto'
+
+  const wordmarkSizeClass = fullName
+    ? 'text-[13px] sm:text-base lg:text-[15px] xl:text-xl tracking-[0.06em] sm:tracking-[0.09em] xl:tracking-[0.12em]'
+    : 'text-base sm:text-xl tracking-[0.12em]'
+
   return (
-    <div className={`inline-flex items-center gap-3 select-none ${className}`}>
-      <svg width="36" height="36" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-        <circle cx="32" cy="32" r="30" stroke={gold} strokeWidth="1.2" opacity="0.6" />
-        <path d="M32 13C26.5 23 26.5 35 32 45C37.5 35 37.5 23 32 13Z" stroke={stroke} strokeWidth="1.8" />
-        <path d="M32 45C22.5 40 17 31.5 15 22C23.5 25 29 33.5 32 45Z" stroke={gold} strokeWidth="1.6" />
-        <path d="M32 45C41.5 40 47 31.5 49 22C40.5 25 35 33.5 32 45Z" stroke={gold} strokeWidth="1.6" />
-        <path d="M18 47.5C24.5 50.5 39.5 50.5 46 47.5" stroke={stroke} strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
+    <div className={`inline-flex items-center gap-2 sm:gap-2.5 select-none min-w-0 ${className}`}>
+      <img
+        src="/images/brand/mrida-lotus-mark.webp"
+        alt="Mrida Living Golden Lotus"
+        width={474}
+        height={298}
+        className={`${markSizeClass} shrink-0 object-contain drop-shadow-[0_1px_1px_rgba(37,46,23,0.12)]`}
+        onError={(e) => {
+          const el = e.currentTarget
+          if (!el.dataset.fallbackApplied) {
+            el.dataset.fallbackApplied = '1'
+            el.src = '/images/brand/mrida-lotus-mark.png'
+          }
+        }}
+      />
       {showWordmark && (
-        <div className="leading-tight">
+        <div className="leading-tight min-w-0">
           <span
-            className="block font-serif-luxury text-xl tracking-[0.14em] uppercase font-semibold"
+            className={`block font-serif-luxury ${wordmarkSizeClass} uppercase font-semibold whitespace-nowrap`}
             style={{ color: light ? '#FAF6ED' : 'var(--color-olive)' }}
           >
-            Mrida Living
+            {fullName ? 'Mrida Living India' : 'Mrida Living'}
           </span>
-          <span
-            className="block text-[10px] tracking-[0.28em] uppercase"
-            style={{ color: light ? '#C6A46B' : 'var(--color-gold)' }}
-          >
-            India · Bengaluru
-          </span>
+          {showTagline && (
+            <span
+              className="block text-[9.5px] sm:text-[10px] tracking-[0.16em] uppercase whitespace-nowrap"
+              style={{ color: light ? '#E6D0A2' : 'var(--color-gold)' }}
+            >
+              Your Vision, Beautifully Curated.
+            </span>
+          )}
         </div>
       )}
     </div>

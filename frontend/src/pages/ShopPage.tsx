@@ -333,7 +333,7 @@ export function ShopPage() {
                 <p className="text-xs text-[#6B645A] mt-2 max-w-sm mx-auto">
                   {wishlistOnly
                     ? 'Tap the heart on any hamper or gift box to curate your personal favourites.'
-                    : 'Try adjusting your filters or explore our full Bengaluru atelier catalogue.'}
+                    : 'Try adjusting your filters or explore our full atelier catalogue.'}
                 </p>
                 <div className="mt-6 flex flex-wrap justify-center gap-3">
                   {wishlistOnly ? (

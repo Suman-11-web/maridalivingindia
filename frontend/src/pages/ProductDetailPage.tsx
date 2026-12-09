@@ -121,9 +121,10 @@ export function ProductDetailPage() {
     : [{ id: 0, url: resolveMediaUrl(product.primary_image), alt_text: product.title, is_featured: true, display_order: 0 }]
 
   const activeVariant = product.variants?.find((v) => v.id === selectedVariantId) || product.variants?.[0]
+  const isQuotationOnly = Boolean(product.is_quotation_only || (!activeVariant && !product.effective_price))
   const activePackaging = product.packaging_options?.find((p) => p.id === selectedPackagingId) || product.packaging_options?.[0]
-  const unitPrice = parseFloat(activeVariant ? activeVariant.effective_price : product.effective_price)
-  const regularPrice = parseFloat(activeVariant ? activeVariant.regular_price : product.regular_price)
+  const unitPrice = isQuotationOnly ? 0 : parseFloat((activeVariant ? activeVariant.effective_price : product.effective_price) || '0')
+  const regularPrice = isQuotationOnly ? 0 : parseFloat((activeVariant ? activeVariant.regular_price : product.regular_price) || '0')
   const pkgPrice = activePackaging ? parseFloat(activePackaging.price) : 0
   const availableStock = activeVariant ? activeVariant.stock_quantity : product.stock_quantity
   const savingsPct = regularPrice > unitPrice ? Math.round(((regularPrice - unitPrice) / regularPrice) * 100) : 0
@@ -222,7 +223,7 @@ export function ProductDetailPage() {
           {/* Trust Strip */}
           <div className="mt-6 grid grid-cols-3 gap-3">
             {[
-              { icon: Sparkles, title: 'Handcrafted', sub: 'Bengaluru Atelier' },
+              { icon: Sparkles, title: 'Handcrafted', sub: 'Curated in India' },
               { icon: Truck, title: 'Pan-India', sub: 'Safe Dispatch' },
               { icon: ShieldCheck, title: 'Verified UPI', sub: 'Zero Hidden Fees' },
             ].map((item) => (
@@ -267,21 +268,29 @@ export function ProductDetailPage() {
             </h1>
 
             <div className="mt-4 flex flex-wrap items-center gap-3 pb-5 border-b border-[#EDE2D2]">
-              <span className="font-serif-luxury text-3xl font-semibold text-[#252E17]">
-                {formatINR(unitPrice + pkgPrice)}
-              </span>
-              {regularPrice > unitPrice && (
-                <span className="text-base line-through text-[#929D79]">{formatINR(regularPrice)}</span>
+              {isQuotationOnly ? (
+                <span className="font-serif-luxury text-2xl font-semibold text-[#9A7B46]">
+                  Pricing on Request
+                </span>
+              ) : (
+                <>
+                  <span className="font-serif-luxury text-3xl font-semibold text-[#252E17]">
+                    {formatINR(unitPrice + pkgPrice)}
+                  </span>
+                  {regularPrice > unitPrice && (
+                    <span className="text-base line-through text-[#929D79]">{formatINR(regularPrice)}</span>
+                  )}
+                  <span
+                    className={`rounded-full text-[11px] font-medium px-3 py-1 ${
+                      availableStock > 0
+                        ? 'bg-[#39451F]/10 text-[#39451F]'
+                        : 'bg-red-100 text-red-700'
+                    }`}
+                  >
+                    {availableStock > 0 ? `In Stock (${availableStock} available)` : 'Out of Stock'}
+                  </span>
+                </>
               )}
-              <span
-                className={`rounded-full text-[11px] font-medium px-3 py-1 ${
-                  availableStock > 0
-                    ? 'bg-[#39451F]/10 text-[#39451F]'
-                    : 'bg-red-100 text-red-700'
-                }`}
-              >
-                {availableStock > 0 ? `In Stock (${availableStock} available)` : 'Out of Stock'}
-              </span>
             </div>
 
             {/* Formatted Description */}
@@ -383,49 +392,60 @@ export function ProductDetailPage() {
             )}
 
             {/* Quantity + Primary CTAs */}
-            <div className="mt-6 flex flex-wrap items-center gap-3">
-              <div className="inline-flex items-center rounded-full border border-[#E8DFCE] bg-[#FAF6ED]/70 p-1">
-                <button
-                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white transition"
-                  aria-label="Decrease"
+            {isQuotationOnly ? (
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <Link
+                  to={product.catalogue_segment === 'CORPORATE' ? '/corporate-gifting' : '/wedding-gifting'}
+                  className="flex-1 btn-olive rounded-full py-3.5 px-6 text-center text-xs font-medium tracking-[0.18em] uppercase shadow-md"
                 >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-                <span className="px-4 text-sm font-semibold text-[#252E17]">{quantity}</span>
-                <button
-                  onClick={() => setQuantity((q) => Math.min(Math.max(1, availableStock), q + 1))}
-                  className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white transition"
-                  aria-label="Increase"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
+                  Request a Custom Quote
+                </Link>
               </div>
+            ) : (
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <div className="inline-flex items-center rounded-full border border-[#E8DFCE] bg-[#FAF6ED]/70 p-1">
+                  <button
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white transition"
+                    aria-label="Decrease"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="px-4 text-sm font-semibold text-[#252E17]">{quantity}</span>
+                  <button
+                    onClick={() => setQuantity((q) => Math.min(Math.max(1, availableStock), q + 1))}
+                    className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white transition"
+                    aria-label="Increase"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
 
-              <motion.button
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.98 }}
-                disabled={availableStock <= 0}
-                onClick={() => addItem(buildCartPayload())}
-                className="flex-1 min-w-[170px] btn-olive rounded-full py-3.5 px-6 text-xs font-medium tracking-[0.18em] uppercase inline-flex items-center justify-center gap-2 shadow-md disabled:opacity-40"
-              >
-                <ShoppingBag className="w-4 h-4" /> Add to Bag
-              </motion.button>
+                <motion.button
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.98 }}
+                  disabled={availableStock <= 0}
+                  onClick={() => addItem(buildCartPayload())}
+                  className="flex-1 min-w-[170px] btn-olive rounded-full py-3.5 px-6 text-xs font-medium tracking-[0.18em] uppercase inline-flex items-center justify-center gap-2 shadow-md disabled:opacity-40"
+                >
+                  <ShoppingBag className="w-4 h-4" /> Add to Bag
+                </motion.button>
 
-              <motion.button
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.98 }}
-                disabled={availableStock <= 0}
-                onClick={() => {
-                  addItem(buildCartPayload())
-                  closeDrawer()
-                  navigate('/checkout')
-                }}
-                className="rounded-full px-6 py-3.5 border border-[#39451F] text-[#39451F] hover:bg-[#39451F] hover:text-[#FAF6ED] text-xs font-medium tracking-[0.18em] uppercase transition disabled:opacity-40"
-              >
-                Buy Now
-              </motion.button>
-            </div>
+                <motion.button
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.98 }}
+                  disabled={availableStock <= 0}
+                  onClick={() => {
+                    addItem(buildCartPayload())
+                    closeDrawer()
+                    navigate('/checkout')
+                  }}
+                  className="rounded-full px-6 py-3.5 border border-[#39451F] text-[#39451F] hover:bg-[#39451F] hover:text-[#FAF6ED] text-xs font-medium tracking-[0.18em] uppercase transition disabled:opacity-40"
+                >
+                  Buy Now
+                </motion.button>
+              </div>
+            )}
 
             <a
               href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hello Mrida Living India, I have an enquiry about "${product.title}" (SKU: ${product.sku}).`)}`}

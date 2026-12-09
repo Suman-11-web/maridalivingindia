@@ -21,6 +21,9 @@ class CategorySerializer(serializers.ModelSerializer):
         return obj.banner_static_url
 
     def get_product_count(self, obj):
+        annotated = getattr(obj, "active_product_count", None)
+        if annotated is not None:
+            return annotated
         return obj.products.filter(is_active=True, is_archived=False).count()
 
 
@@ -77,7 +80,7 @@ class ProductVariantSerializer(serializers.ModelSerializer):
 class ProductListSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source="category.name", read_only=True)
     category_slug = serializers.CharField(source="category.slug", read_only=True)
-    effective_price = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    effective_price = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True, allow_null=True)
     discount_percent = serializers.IntegerField(read_only=True)
     primary_image = serializers.SerializerMethodField()
     occasions = OccasionSerializer(many=True, read_only=True)
@@ -87,8 +90,9 @@ class ProductListSerializer(serializers.ModelSerializer):
         model = Product
         fields = [
             "id", "title", "slug", "sku", "category", "category_name", "category_slug",
-            "short_description", "regular_price", "discount_price", "effective_price",
-            "discount_percent", "stock_quantity", "low_stock_threshold", "in_stock",
+            "short_description", "whats_included", "regular_price", "discount_price", "effective_price",
+            "discount_percent", "is_quotation_only", "catalogue_segment", "catalogue_source_key",
+            "stock_quantity", "low_stock_threshold", "in_stock",
             "is_active", "is_archived", "is_featured", "is_bestseller", "is_seasonal",
             "is_customizable", "is_demo", "popularity_score", "primary_image", "occasions",
             "created_at",
@@ -105,6 +109,8 @@ class ProductListSerializer(serializers.ModelSerializer):
         return img.static_url
 
     def get_in_stock(self, obj) -> bool:
+        if obj.is_quotation_only or obj.regular_price is None:
+            return False
         active_variants = [v for v in obj.variants.all() if v.is_active]
         if active_variants:
             return any(v.stock_quantity > 0 for v in active_variants)
@@ -146,9 +152,22 @@ class AdminProductWriteSerializer(serializers.ModelSerializer):
         fields = [
             "id", "title", "slug", "sku", "category", "short_description", "description",
             "whats_included", "delivery_info", "regular_price", "discount_price",
+            "is_quotation_only", "catalogue_segment", "catalogue_source_key",
             "stock_quantity", "low_stock_threshold",
             "weight_grams", "length_cm", "breadth_cm", "height_cm",
             "is_active", "is_archived",
             "is_featured", "is_bestseller", "is_seasonal", "is_customizable", "is_demo",
             "seo_title", "seo_description", "occasion_ids", "packaging_ids",
         ]
+
+    def validate(self, attrs):
+        is_quotation = attrs.get("is_quotation_only", getattr(self.instance, "is_quotation_only", False))
+        regular_price = attrs.get("regular_price", getattr(self.instance, "regular_price", None))
+        if is_quotation:
+            attrs["regular_price"] = None
+            attrs["discount_price"] = None
+        elif regular_price is None:
+            raise serializers.ValidationError(
+                {"regular_price": "Regular price is required unless the product is marked as quotation-only."}
+            )
+        return attrs

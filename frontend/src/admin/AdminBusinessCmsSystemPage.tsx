@@ -78,6 +78,8 @@ export function AdminWebsiteSettingsPage() {
     queryFn: () => apiRequest('/admin/settings/website/'),
   })
   const [form, setForm] = useState<any>({})
+  const [weddingPdf, setWeddingPdf] = useState<File | null>(null)
+  const [corporatePdf, setCorporatePdf] = useState<File | null>(null)
   const [saved, setSaved] = useState('')
 
   useEffect(() => {
@@ -86,30 +88,23 @@ export function AdminWebsiteSettingsPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
-    await apiRequest('/admin/settings/website/', {
-      method: 'PATCH',
-      body: JSON.stringify({
-        brand_name: form.brand_name,
-        tagline: form.tagline,
-        announcement_bar_text: form.announcement_bar_text,
-        announcement_bar_enabled: form.announcement_bar_enabled,
-        color_primary_olive: form.color_primary_olive,
-        color_deep_forest: form.color_deep_forest,
-        color_champagne_gold: form.color_champagne_gold,
-        color_warm_ivory: form.color_warm_ivory,
-        heading_font: form.heading_font,
-        body_font: form.body_font,
-        contact_email: form.contact_email,
-        contact_phone: form.contact_phone,
-        whatsapp_number: form.whatsapp_number,
-        studio_address: form.studio_address,
-        legal_business_name: form.legal_business_name,
-        gst_number: form.gst_number,
-        tax_enabled: form.tax_enabled,
-        tax_rate_percent: form.tax_rate_percent,
-      }),
-    })
-    setSaved('Website branding, colours, and business details saved.')
+    const fd = new FormData()
+    const fields = [
+      'brand_name', 'tagline', 'announcement_bar_text', 'announcement_bar_enabled',
+      'color_primary_olive', 'color_deep_forest', 'color_champagne_gold', 'color_warm_ivory',
+      'heading_font', 'body_font', 'contact_email', 'contact_phone', 'whatsapp_number',
+      'studio_address', 'legal_business_name', 'gst_number', 'tax_enabled', 'tax_rate_percent',
+      'show_wedding_catalogue', 'show_corporate_catalogue',
+    ]
+    for (const k of fields) {
+      if (form[k] !== undefined && form[k] !== null) fd.append(k, String(form[k]))
+    }
+    if (weddingPdf) fd.append('wedding_catalogue_pdf', weddingPdf)
+    if (corporatePdf) fd.append('corporate_catalogue_pdf', corporatePdf)
+    await apiRequest('/admin/settings/website/', { method: 'PATCH', body: fd, isFormData: true })
+    setWeddingPdf(null)
+    setCorporatePdf(null)
+    setSaved('Website branding, catalogues, colours, and business details saved.')
     refetch()
   }
 
@@ -142,6 +137,24 @@ export function AdminWebsiteSettingsPage() {
           <div><label className="block uppercase text-[#6B645A] mb-1">GSTIN (Optional — only if registered)</label><input value={form.gst_number || ''} onChange={(e) => setForm({ ...form, gst_number: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2" /></div>
           <label className="flex items-center gap-2 pt-5"><input type="checkbox" checked={Boolean(form.tax_enabled)} onChange={(e) => setForm({ ...form, tax_enabled: e.target.checked })} /> Enable Invoice Tax</label>
           <div><label className="block uppercase text-[#6B645A] mb-1">Tax Rate %</label><input type="number" step="0.01" value={form.tax_rate_percent || 0} onChange={(e) => setForm({ ...form, tax_rate_percent: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2" /></div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#EDE2D2]">
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 font-medium text-[#252E17]">
+              <input type="checkbox" checked={form.show_wedding_catalogue !== false} onChange={(e) => setForm({ ...form, show_wedding_catalogue: e.target.checked })} />
+              Show Wedding Catalogue View / Download on Storefront
+            </label>
+            <label className="block uppercase text-[#6B645A]">Replace Wedding Catalogue PDF (Optional)</label>
+            <input type="file" accept="application/pdf" onChange={(e) => setWeddingPdf(e.target.files?.[0] || null)} className="w-full" />
+          </div>
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 font-medium text-[#252E17]">
+              <input type="checkbox" checked={form.show_corporate_catalogue !== false} onChange={(e) => setForm({ ...form, show_corporate_catalogue: e.target.checked })} />
+              Show Corporate Catalogue View / Download on Storefront
+            </label>
+            <label className="block uppercase text-[#6B645A]">Replace Corporate Catalogue PDF (Optional)</label>
+            <input type="file" accept="application/pdf" onChange={(e) => setCorporatePdf(e.target.files?.[0] || null)} className="w-full" />
+          </div>
         </div>
         <button type="submit" className="btn-olive px-6 py-2.5 text-xs uppercase tracking-widest inline-flex items-center gap-1.5">
           <Save className="w-4 h-4" /> Save Website Settings

@@ -65,12 +65,11 @@ test.describe('Mrida Living India — Full E2E Browser & Responsive Audit', () =
         expect(broken, `Broken images found: ${JSON.stringify(broken)}`).toEqual([])
 
         const required = [
+          '/images/brand/mrida-lotus-mark.webp',
           '/images/hero-bg.webp',
-          '/images/wedding-hampers.webp',
-          '/images/bridesmaid-hampers.webp',
-          '/images/corporate-gifting.webp',
+          '/images/catalogues/wedding/the-bridesmaid-box.webp',
+          '/images/catalogues/corporate/signature-everyday-set.webp',
           '/images/candles-collection.webp',
-          '/images/return-gifts.webp',
           '/images/build-your-own-hamper.webp',
           '/images/customise-hamper-bg.webp',
         ]
@@ -268,6 +267,7 @@ test.describe('Mrida Living India — Full E2E Browser & Responsive Audit', () =
     await page.fill('input[placeholder="Your Name *"]', 'Nandini Rao')
     await page.fill('input[placeholder="Email *"]', 'nandini@example.com')
     await page.fill('input[placeholder="Phone / WhatsApp *"]', '9845099222')
+    await page.fill('input[placeholder="Event City *"]', 'Hyderabad')
     await page.click('button:has-text("Submit Wedding Enquiry")')
     await expect(page.getByText('Wedding Enquiry Received')).toBeVisible()
   })

@@ -80,6 +80,10 @@ def validate_cart_items(raw_items: list) -> dict:
             )
             if not product:
                 raise ValueError(f"Product #{product_id} is no longer available.")
+            if product.is_quotation_only or product.regular_price is None:
+                raise ValueError(
+                    f"{product.title} is available via custom quotation only. Please submit a quote enquiry."
+                )
 
             variant = None
             variant_id = entry.get("variant_id")

@@ -96,19 +96,18 @@ describe('Mrida Living India — Frontend Unit & Component Suite', () => {
     expect(formatINR('invalid')).toBe('₹0')
   })
 
-  it('2. renders HomePage with all 8 verified WebP images and exact 6-card Our Collections order', async () => {
+  it('2. renders HomePage with single-line Mrida Living India branding, tagline, golden lotus logo, and client catalogue photography', async () => {
     wrap(<HomePage />)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Your Vision/i)
+    expect(screen.getAllByText(/Mrida Living India/i).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText(/Customise Your/i)).toBeInTheDocument()
 
     const imgs = Array.from(document.querySelectorAll('img')).map((i) => i.getAttribute('src'))
     const expected = [
       '/images/hero-bg.webp',
-      '/images/wedding-hampers.webp',
-      '/images/bridesmaid-hampers.webp',
-      '/images/corporate-gifting.webp',
+      '/images/catalogues/wedding/the-bridesmaid-box.webp',
+      '/images/catalogues/corporate/signature-everyday-set.webp',
       '/images/candles-collection.webp',
-      '/images/return-gifts.webp',
       '/images/build-your-own-hamper.webp',
       '/images/customise-hamper-bg.webp',
     ]
@@ -179,8 +178,23 @@ describe('Mrida Living India — Frontend Unit & Component Suite', () => {
     })
   })
 
-  it('7. submits Corporate Gifting bulk enquiry form successfully', async () => {
+  it('7. renders all 8 Corporate Catalogue collections with zero invented ₹0 prices and submits enquiry', async () => {
     wrap(<CorporateGiftingPage />)
+    const corpTitles = [
+      'Signature Everyday Set',
+      'Executive Desk & Daily Ritual Set',
+      'Keepsake Glassware Set',
+      'Coffee & Cocoa Duo',
+      'Festive Cocoa Box',
+      'Honey & Glow Hamper',
+      'Bloom & Comfort Hamper',
+      'Donut Glow Hamper',
+    ]
+    for (const title of corpTitles) {
+      expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
+    }
+    expect(screen.queryByText(/₹\s*0\b/)).not.toBeInTheDocument()
+
     fireEvent.change(screen.getByPlaceholderText('Your Name *'), { target: { value: 'Vikram' } })
     fireEvent.change(screen.getByPlaceholderText('Company Name *'), { target: { value: 'Acme India' } })
     fireEvent.change(screen.getByPlaceholderText('Work Email *'), { target: { value: 'v@acme.example' } })
@@ -191,14 +205,45 @@ describe('Mrida Living India — Frontend Unit & Component Suite', () => {
     })
   })
 
-  it('8. submits Wedding Gifting bulk enquiry form successfully', async () => {
+  it('8. renders all 6 Wedding Catalogue collections with exact prices and submits enquiry', async () => {
     wrap(<WeddingGiftingPage />)
+    const weddingTitles = [
+      'The Bridesmaid Box',
+      'Welcome Essentials',
+      'Golden Bloom',
+      'The Wedding Guest Box',
+      'The Haldi & Mehendi Box',
+      'Heart & Honey',
+    ]
+    for (const title of weddingTitles) {
+      expect(screen.getByText(title)).toBeInTheDocument()
+    }
+    expect(screen.getByText('₹999')).toBeInTheDocument()
+    expect(screen.getByText('₹799')).toBeInTheDocument()
+    expect(screen.getByText('₹499')).toBeInTheDocument()
+    expect(screen.getByText('₹699')).toBeInTheDocument()
+
     fireEvent.change(screen.getByPlaceholderText('Your Name *'), { target: { value: 'Nandini' } })
     fireEvent.change(screen.getByPlaceholderText('Email *'), { target: { value: 'n@example.com' } })
     fireEvent.change(screen.getByPlaceholderText('Phone / WhatsApp *'), { target: { value: '9845011133' } })
+    fireEvent.change(screen.getByPlaceholderText('Event City *'), { target: { value: 'Hyderabad' } })
     fireEvent.click(screen.getByRole('button', { name: /submit wedding enquiry/i }))
     await waitFor(() => {
       expect(screen.getByText('Wedding Enquiry Received')).toBeInTheDocument()
     })
+  })
+
+  it('9. renders LotusLogo with golden lotus mark, single-line Mrida Living India on homepage, and Mrida Living on other pages', async () => {
+    const { LotusLogo } = await import('../components/LotusLogo')
+    const { unmount } = wrap(<LotusLogo fullName />)
+    const brandText = screen.getByText('Mrida Living India')
+    expect(brandText).toBeInTheDocument()
+    expect(brandText.className).toContain('whitespace-nowrap')
+    expect(document.querySelector('img[src="/images/brand/mrida-lotus-mark.webp"]')).toBeInTheDocument()
+    unmount()
+
+    wrap(<LotusLogo />)
+    expect(screen.getByText('Mrida Living')).toBeInTheDocument()
+    expect(screen.queryByText('Mrida Living India')).not.toBeInTheDocument()
   })
 })

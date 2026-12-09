@@ -42,8 +42,8 @@ const EASE_LUXURY: [number, number, number, number] = [0.22, 1, 0.36, 1]
 
 export function HomePage() {
   usePageSEO(
-    'Luxury Gifting & Customised Hampers in Bengaluru',
-    'Your Vision, Beautifully Curated. Luxury wedding hampers, corporate gifting, candles, and Build Your Own Hamper.'
+    'Mrida Living India — Luxury Gifting & Customised Hampers',
+    'Your Vision, Beautifully Curated. Luxury wedding hampers, corporate gifting, candles, and Build Your Own Hamper delivered across India.'
   )
   const [quickProduct, setQuickProduct] = useState<Product | null>(null)
   const [openFaq, setOpenFaq] = useState<number | null>(0)
@@ -371,7 +371,7 @@ export function HomePage() {
           className="group relative rounded-3xl overflow-hidden bg-[#F5EFE3] border border-[#E8DFCE] hover:border-[#C6A46B] min-h-[340px] flex items-center shadow-xs hover:shadow-xl transition-all duration-300"
         >
           <img
-            src="/images/corporate-gifting.webp"
+            src="/images/catalogues/corporate/signature-everyday-set.webp"
             alt="Corporate Gifting Made Thoughtful"
             loading="lazy"
             className="absolute inset-0 w-full h-full object-cover object-right transition-transform duration-700 ease-out group-hover:scale-105"
@@ -393,10 +393,10 @@ export function HomePage() {
                 Enquire Now <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover/btn:translate-x-1" />
               </Link>
               <Link
-                to="/category/corporate-gifting"
+                to="/corporate-gifting#corporate-collections"
                 className="rounded-full bg-white/80 hover:bg-white border border-[#39451F]/60 text-[#252E17] px-5 py-2.5 text-xs font-medium transition"
               >
-                View Boxes
+                View Collection
               </Link>
             </div>
           </div>
@@ -410,7 +410,7 @@ export function HomePage() {
           className="group relative rounded-3xl overflow-hidden bg-[#F5EFE3] border border-[#E8DFCE] hover:border-[#C6A46B] min-h-[340px] flex items-center shadow-xs hover:shadow-xl transition-all duration-300"
         >
           <img
-            src="/images/wedding-hampers.webp"
+            src="/images/catalogues/wedding/the-bridesmaid-box.webp"
             alt="Wedding and Occasion Gifting"
             loading="lazy"
             className="absolute inset-0 w-full h-full object-cover object-right transition-transform duration-700 ease-out group-hover:scale-105"
@@ -521,7 +521,7 @@ export function HomePage() {
           className="bg-white rounded-3xl border border-[#E8DFCE] p-8 sm:p-12 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center shadow-[0_14px_38px_-24px_rgba(37,46,23,0.2)]"
         >
           <div className="lg:col-span-6 space-y-5">
-            <p className="text-[11px] tracking-[0.24em] uppercase text-[#C6A46B] font-semibold">Bengaluru Craftsmanship</p>
+            <p className="text-[11px] tracking-[0.24em] uppercase text-[#C6A46B] font-semibold">Artisanal Craftsmanship</p>
             <h2 className="font-serif-luxury text-4xl sm:text-5xl text-[#252E17]">
               About <em className="italic text-[#39451F]">Mrida Living India</em>
             </h2>
@@ -548,13 +548,13 @@ export function HomePage() {
             <div className="overflow-hidden rounded-2xl border border-[#E8DFCE]">
               <img
                 src="/images/build-your-own-hamper.webp"
-                alt="About Mrida Living India Bengaluru Atelier"
+                alt="About Mrida Living India Luxury Gifting Atelier"
                 loading="lazy"
                 className="w-full aspect-[4/3] object-cover hover:scale-105 transition duration-700"
               />
             </div>
             <div className="hidden sm:flex items-center gap-2.5 absolute bottom-4 left-4 bg-[#FAF6ED]/92 backdrop-blur-md border border-[#C6A46B]/50 rounded-full px-4 py-2 text-xs font-medium text-[#252E17] shadow-md">
-              <Sparkles className="w-3.5 h-3.5 text-[#C6A46B]" /> Handcrafted in Bengaluru
+              <Sparkles className="w-3.5 h-3.5 text-[#C6A46B]" /> Handcrafted with Care in India
             </div>
           </div>
         </motion.div>
@@ -669,28 +669,42 @@ export function HomePage() {
                   </button>
                 </div>
                 <h3 className="font-serif-luxury text-2xl text-[#252E17] mt-1">{quickProduct.title}</h3>
-                <p className="text-lg font-semibold text-[#39451F] mt-2">{formatINR(quickProduct.effective_price)}</p>
+                <p className="text-lg font-semibold text-[#39451F] mt-2">
+                  {quickProduct.is_quotation_only || !quickProduct.effective_price
+                    ? 'Pricing on Request'
+                    : formatINR(quickProduct.effective_price)}
+                </p>
                 <p className="text-xs text-[#6B645A] mt-3 leading-relaxed flex-1">{quickProduct.short_description}</p>
                 <div className="mt-5 flex flex-col gap-2">
-                  <button
-                    onClick={() => {
-                      addItem({
-                        item_type: 'PRODUCT',
-                        product_id: quickProduct.id,
-                        slug: quickProduct.slug,
-                        title: quickProduct.title,
-                        unit_price: parseFloat(quickProduct.effective_price),
-                        packaging_price: 0,
-                        quantity: 1,
-                        image_url: quickProduct.primary_image,
-                      })
-                      pushToast(`Added "${quickProduct.title}" to your bag`)
-                      setQuickProduct(null)
-                    }}
-                    className="rounded-full bg-[#39451F] hover:bg-[#252E17] text-[#FAF6ED] py-3 text-xs font-medium uppercase tracking-wider transition"
-                  >
-                    Add to Cart
-                  </button>
+                  {quickProduct.is_quotation_only || !quickProduct.effective_price ? (
+                    <Link
+                      to="/corporate-gifting"
+                      onClick={() => setQuickProduct(null)}
+                      className="rounded-full bg-[#39451F] hover:bg-[#252E17] text-[#FAF6ED] py-3 text-center text-xs font-medium uppercase tracking-wider transition"
+                    >
+                      Request a Quote
+                    </Link>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        addItem({
+                          item_type: 'PRODUCT',
+                          product_id: quickProduct.id,
+                          slug: quickProduct.slug,
+                          title: quickProduct.title,
+                          unit_price: parseFloat(quickProduct.effective_price || '0'),
+                          packaging_price: 0,
+                          quantity: 1,
+                          image_url: quickProduct.primary_image,
+                        })
+                        pushToast(`Added "${quickProduct.title}" to your bag`)
+                        setQuickProduct(null)
+                      }}
+                      className="rounded-full bg-[#39451F] hover:bg-[#252E17] text-[#FAF6ED] py-3 text-xs font-medium uppercase tracking-wider transition"
+                    >
+                      Add to Cart
+                    </button>
+                  )}
                   <Link
                     to={`/product/${quickProduct.slug}`}
                     onClick={() => setQuickProduct(null)}

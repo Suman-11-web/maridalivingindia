@@ -87,16 +87,26 @@ class Product(models.Model):
     short_description = models.CharField(max_length=360, blank=True)
     description = models.TextField()
     whats_included = models.JSONField(default=list, blank=True)
+    CATALOGUE_SEGMENT_CHOICES = [
+        ("STANDARD", "Standard Storefront"),
+        ("WEDDING", "Wedding Catalogue"),
+        ("CORPORATE", "Corporate Catalogue"),
+    ]
     delivery_info = models.TextField(
         blank=True,
-        default="Handcrafted in Bengaluru. Dispatched within 2–4 business days in signature protective packaging.",
+        default="Handcrafted with care in India. Dispatched within 2–4 business days in signature protective packaging.",
     )
     regular_price = models.DecimalField(
-        max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))]
+        max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0.01"))]
     )
     discount_price = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0.01"))]
     )
+    is_quotation_only = models.BooleanField(default=False, db_index=True)
+    catalogue_segment = models.CharField(
+        max_length=20, choices=CATALOGUE_SEGMENT_CHOICES, default="STANDARD", db_index=True
+    )
+    catalogue_source_key = models.CharField(max_length=120, blank=True, db_index=True)
     stock_quantity = models.PositiveIntegerField(default=0)
     low_stock_threshold = models.PositiveIntegerField(default=5)
     weight_grams = models.PositiveIntegerField(default=850, help_text="Package weight in grams for shipping/Shiprocket")
@@ -124,13 +134,17 @@ class Product(models.Model):
         ]
 
     @property
-    def effective_price(self) -> Decimal:
+    def effective_price(self):
+        if self.is_quotation_only or self.regular_price is None:
+            return None
         if self.discount_price is not None and self.discount_price < self.regular_price:
             return self.discount_price
         return self.regular_price
 
     @property
     def discount_percent(self) -> int:
+        if self.is_quotation_only or self.regular_price is None:
+            return 0
         if self.discount_price is not None and self.discount_price < self.regular_price and self.regular_price > 0:
             return int(round((1 - (self.discount_price / self.regular_price)) * 100))
         return 0

@@ -125,7 +125,7 @@ export function OrderPaymentPage() {
               <CheckCircle2 className="w-6 h-6 shrink-0" />
               <div>
                 <p className="font-semibold">Cash on Delivery Order Placed</p>
-                <p className="text-xs text-[#6B645A] mt-0.5">Our Bengaluru team will review and confirm your COD order shortly. Payment will be collected upon delivery.</p>
+                <p className="text-xs text-[#6B645A] mt-0.5">Our concierge team will review and confirm your COD order shortly. Payment will be collected upon delivery.</p>
               </div>
             </div>
           )}

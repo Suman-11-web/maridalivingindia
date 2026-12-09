@@ -37,6 +37,7 @@ from apps.cms.views import (
     AdminTestimonialViewSet,
     AdminWebsiteSettingsView,
     PublicBannerListView,
+    PublicCataloguePDFView,
     PublicContentPageDetailView,
     PublicWebsiteSettingsView,
 )
@@ -135,6 +136,7 @@ api_v1_patterns = [
     path("packaging/", PublicPackagingListView.as_view(), name="public-packaging-list"),
     path("banners/", PublicBannerListView.as_view(), name="public-banner-list"),
     path("website-settings/", PublicWebsiteSettingsView.as_view(), name="public-website-settings"),
+    path("catalogues/<str:segment>/", PublicCataloguePDFView.as_view(), name="public-catalogue-pdf"),
     path("pages/<slug:slug>/", PublicContentPageDetailView.as_view(), name="public-content-page"),
     path("shipping/check/", PublicShippingCheckView.as_view(), name="public-shipping-check"),
     path("coupons/validate/", PublicCouponValidateView.as_view(), name="public-coupon-validate"),

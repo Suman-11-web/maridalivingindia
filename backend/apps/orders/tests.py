@@ -817,3 +817,112 @@ class MridaEndToEndAPITestCase(TestCase):
 
         # 5. Legacy shipping label migration dry-run works cleanly
         call_command("migrate_legacy_shipping_labels")
+
+    def test_client_catalogues_importer_quotation_guard_pdfs_and_n_plus_1(self):
+        from django.core.cache import cache
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from apps.cms.models import WebsiteSettings
+
+        # 1. Dry-run importer makes zero DB writes
+        before_count = Product.objects.count()
+        call_command("import_client_catalogues")
+        self.assertEqual(Product.objects.count(), before_count)
+
+        # 2. Execute importer creates 6 Wedding + 8 Corporate drafts (14 total)
+        call_command("import_client_catalogues", execute=True)
+        wedding_qs = Product.objects.filter(catalogue_segment="WEDDING", catalogue_source_key__startswith="wedding-")
+        corp_qs = Product.objects.filter(catalogue_segment="CORPORATE", catalogue_source_key__startswith="corporate-")
+        self.assertEqual(wedding_qs.count(), 6)
+        self.assertEqual(corp_qs.count(), 8)
+        self.assertTrue(all(not p.is_active for p in wedding_qs))
+        self.assertTrue(all(not p.is_active and p.is_quotation_only and p.regular_price is None for p in corp_qs))
+
+        # Verify exact Wedding catalogue prices
+        bridesmaid = Product.objects.get(catalogue_source_key="wedding-the-bridesmaid-box")
+        self.assertEqual(bridesmaid.regular_price, Decimal("999.00"))
+        guest_box = Product.objects.get(catalogue_source_key="wedding-the-wedding-guest-box")
+        self.assertEqual(guest_box.regular_price, Decimal("499.00"))
+
+        # 3. Idempotency: re-running --execute never duplicates or overwrites merchant edits
+        bridesmaid.title = "Custom Edited Bridesmaid Box"
+        bridesmaid.save(update_fields=["title"])
+        call_command("import_client_catalogues", execute=True)
+        self.assertEqual(Product.objects.filter(catalogue_source_key="wedding-the-bridesmaid-box").count(), 1)
+        bridesmaid.refresh_from_db()
+        self.assertEqual(bridesmaid.title, "Custom Edited Bridesmaid Box")
+
+        # 4. Quotation-only product cannot be added to checkout even if published
+        corp_item = corp_qs.first()
+        corp_item.is_active = True
+        corp_item.stock_quantity = 10
+        corp_item.save(update_fields=["is_active", "stock_quantity"])
+        blocked = self.client.post("/api/v1/checkout/", {
+            "idempotency_key": "idem-quote-only-001",
+            "customer_name": "Quote Guard",
+            "customer_email": "quote@example.com",
+            "customer_phone": "9845011000",
+            "shipping_house_number": "1",
+            "shipping_street": "Main St",
+            "shipping_city": "Bengaluru",
+            "shipping_state": "Karnataka",
+            "shipping_pincode": "560038",
+            "payment_method": "UPI_QR",
+            "terms_accepted": True,
+            "items": [{"item_type": "PRODUCT", "product_id": corp_item.id, "quantity": 1}],
+        }, format="json")
+        self.assertEqual(blocked.status_code, 400)
+
+        # 5. On-demand PDF catalogue streaming & visibility toggle
+        ws = WebsiteSettings.get_solo()
+        ws.show_wedding_catalogue = True
+        ws.show_corporate_catalogue = True
+        ws.save()
+        wed_pdf = self.client.get("/api/v1/catalogues/wedding/")
+        self.assertEqual(wed_pdf.status_code, 200)
+        self.assertEqual(wed_pdf["Content-Type"], "application/pdf")
+        corp_dl = self.client.get("/api/v1/catalogues/corporate/?download=1")
+        self.assertEqual(corp_dl.status_code, 200)
+        self.assertIn("attachment", corp_dl["Content-Disposition"])
+
+        ws.show_wedding_catalogue = False
+        ws.save()
+        self.assertEqual(self.client.get("/api/v1/catalogues/wedding/").status_code, 404)
+        ws.show_wedding_catalogue = True
+        ws.save()
+
+        # 6. /api/v1/categories/ N+1 eliminated (<= 2 SQL queries uncached)
+        cache.clear()
+        with CaptureQueriesContext(connection) as ctx:
+            cat_res = self.client.get("/api/v1/categories/")
+        self.assertEqual(cat_res.status_code, 200)
+        self.assertLessEqual(len(ctx), 2, f"Expected <= 2 queries for /api/v1/categories/, got {len(ctx)}")
+
+        # 7. Expanded Wedding & Corporate enquiry fields persist cleanly
+        we = self.client.post("/api/v1/enquiries/wedding/", {
+            "customer_name": "Aditi Sharma",
+            "email": "aditi@example.com",
+            "phone": "9845077889",
+            "event_city": "Jaipur",
+            "required_quantity": 50,
+            "estimated_budget": "₹50,000 - ₹75,000",
+            "selected_collection": "The Bridesmaid Box (₹999)",
+            "preferred_color_theme": "Ivory & Sage",
+            "packaging_preferences": "Satin ribbon + wax seal",
+            "greeting_card_requirements": "Gold foil monogram",
+        }, format="json")
+        self.assertEqual(we.status_code, 201)
+        self.assertEqual(we.data["selected_collection"], "The Bridesmaid Box (₹999)")
+
+        ce = self.client.post("/api/v1/enquiries/corporate/", {
+            "customer_name": "Raghav Nair",
+            "company_name": "Kaveri Tech",
+            "email": "raghav@kaveri.example",
+            "phone": "9845077880",
+            "required_quantity": 100,
+            "estimated_budget": "Custom quotation",
+            "gifting_occasion": "Annual Executive Offsite",
+            "selected_collection": "Signature Everyday Set",
+        }, format="json")
+        self.assertEqual(ce.status_code, 201)
+        self.assertEqual(ce.data["selected_collection"], "Signature Everyday Set")

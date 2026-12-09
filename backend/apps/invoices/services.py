@@ -1,10 +1,12 @@
 from io import BytesIO
+from pathlib import Path
+from django.conf import settings
 from django.utils import timezone
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Image as RLImage, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from apps.cms.models import WebsiteSettings
 from apps.invoices.models import Invoice
 
@@ -54,8 +56,18 @@ def render_invoice_pdf(order) -> bytes:
     bold = ParagraphStyle("BoldBody", parent=normal, fontName="Helvetica-Bold")
 
     story = []
-    story.append(Paragraph(invoice.business_name_snapshot, brand_style))
-    story.append(Paragraph("Your Vision, Beautifully Curated.", sub_style))
+    logo_path = Path(settings.BASE_DIR) / "static" / "images" / "mrida-lotus-mark.png"
+    if logo_path.exists():
+        lotus_img = RLImage(str(logo_path), width=18 * mm, height=11.3 * mm)
+        header_tbl = Table(
+            [[lotus_img, [Paragraph(invoice.business_name_snapshot, brand_style), Paragraph("Your Vision, Beautifully Curated.", sub_style)]]],
+            colWidths=[22 * mm, 152 * mm],
+        )
+        header_tbl.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+        story.append(header_tbl)
+    else:
+        story.append(Paragraph(invoice.business_name_snapshot, brand_style))
+        story.append(Paragraph("Your Vision, Beautifully Curated.", sub_style))
     if invoice.business_address_snapshot:
         story.append(Paragraph(invoice.business_address_snapshot.replace("\n", ", "), sub_style))
     contact_bits = [b for b in [invoice.business_email_snapshot, invoice.business_phone_snapshot] if b]

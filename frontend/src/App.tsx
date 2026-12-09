@@ -37,6 +37,8 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
+      staleTime: 60 * 1000,
+      gcTime: 5 * 60 * 1000,
       refetchOnWindowFocus: false,
     },
   },
@@ -199,16 +201,18 @@ export function App() {
                     columns={[
                       { key: 'company_name', label: 'Company' },
                       { key: 'customer_name', label: 'Contact' },
-                      { key: 'email', label: 'Email' },
+                      { key: 'selected_collection', label: 'Collection' },
                       { key: 'phone', label: 'Phone' },
                       { key: 'required_quantity', label: 'Qty' },
                       { key: 'estimated_budget', label: 'Budget' },
                       { key: 'status', label: 'Status' },
                     ]}
                     fields={[
+                      { key: 'selected_collection', label: 'Selected Collection' },
                       { key: 'status', label: 'Enquiry Status', type: 'select', options: [{ value: 'NEW', label: 'New' }, { value: 'CONTACTED', label: 'Contacted' }, { value: 'QUOTATION_SENT', label: 'Quotation Sent' }, { value: 'CONFIRMED', label: 'Confirmed' }, { value: 'CLOSED', label: 'Closed' }] },
                       { key: 'quotation_amount', label: 'Quotation Amount (₹)', type: 'number' },
-                      { key: 'message', label: 'Customer Brief', type: 'textarea' },
+                      { key: 'custom_branding_requirements', label: 'Branding Requirements', type: 'textarea' },
+                      { key: 'additional_message', label: 'Customer Brief', type: 'textarea' },
                       { key: 'admin_notes', label: 'Internal Notes & Response Log', type: 'textarea' },
                     ]}
                   />
@@ -224,17 +228,22 @@ export function App() {
                     allowEdit
                     columns={[
                       { key: 'customer_name', label: 'Name' },
-                      { key: 'email', label: 'Email' },
-                      { key: 'phone', label: 'Phone' },
+                      { key: 'selected_collection', label: 'Collection' },
                       { key: 'event_type', label: 'Event' },
                       { key: 'event_city', label: 'City' },
                       { key: 'required_quantity', label: 'Qty' },
+                      { key: 'preferred_color_theme', label: 'Theme' },
                       { key: 'status', label: 'Status' },
                     ]}
                     fields={[
+                      { key: 'selected_collection', label: 'Selected Collection' },
+                      { key: 'preferred_color_theme', label: 'Preferred Colour Theme' },
+                      { key: 'packaging_preferences', label: 'Packaging Preferences' },
+                      { key: 'greeting_card_requirements', label: 'Greeting Card Requirements' },
                       { key: 'status', label: 'Enquiry Status', type: 'select', options: [{ value: 'NEW', label: 'New' }, { value: 'CONTACTED', label: 'Contacted' }, { value: 'QUOTATION_SENT', label: 'Quotation Sent' }, { value: 'CONFIRMED', label: 'Confirmed' }, { value: 'CLOSED', label: 'Closed' }] },
                       { key: 'quotation_amount', label: 'Quotation Amount (₹)', type: 'number' },
-                      { key: 'message', label: 'Customer Brief', type: 'textarea' },
+                      { key: 'customisation_preferences', label: 'Customisation Preferences', type: 'textarea' },
+                      { key: 'additional_message', label: 'Customer Brief', type: 'textarea' },
                       { key: 'admin_notes', label: 'Internal Notes & Response Log', type: 'textarea' },
                     ]}
                   />

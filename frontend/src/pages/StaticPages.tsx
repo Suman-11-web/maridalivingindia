@@ -36,16 +36,16 @@ interface ContentPageData {
 const FALLBACK_PAGES: Record<string, ContentPageData> = {
   about: {
     slug: 'about',
-    title: 'Our Story & Bengaluru Atelier',
+    title: 'Our Story & Craftsmanship',
     subtitle:
       'Rooted in Indian craftsmanship and botanical elegance — crafting keepsake luxury hampers for life’s most cherished celebrations.',
     seo_title: 'About Us',
     seo_description:
-      'Discover Mrida Living India — our Bengaluru luxury gifting atelier crafting bespoke wedding, bridesmaid, festive, and corporate hampers.',
+      'Discover Mrida Living India — luxury gifting atelier crafting bespoke wedding, bridesmaid, festive, and corporate hampers delivered across India.',
     sections: [
       {
         heading: 'Born from Thoughtful Gifting',
-        body: 'Mrida Living India was founded in Bengaluru with a simple belief: a gift should feel deeply personal long after the ribbon is untied. Every hamper is thoughtfully curated with artisanal scents, handcrafted keepsakes, gourmet treats, and custom calligraphy stationery that honours both giver and recipient.',
+        body: 'Mrida Living India was founded with a simple belief: a gift should feel deeply personal long after the ribbon is untied. Every hamper is thoughtfully curated with artisanal scents, handcrafted keepsakes, gourmet treats, and custom calligraphy stationery that honours both giver and recipient.',
       },
       {
         heading: 'Crafted by Hand, Personalised for You',
@@ -53,7 +53,7 @@ const FALLBACK_PAGES: Record<string, ContentPageData> = {
       },
       {
         heading: 'Pan-India Care & Concierge Support',
-        body: 'Each order is assembled fresh to order, cushioned in protective transit packaging, and dispatched across India with live tracking and dedicated WhatsApp concierge support from our Bengaluru studio.',
+        body: 'Each order is assembled fresh to order, cushioned in protective transit packaging, and dispatched across India with live tracking and dedicated WhatsApp concierge support.',
       },
     ],
   },
@@ -68,7 +68,7 @@ const FALLBACK_PAGES: Record<string, ContentPageData> = {
       },
       {
         heading: 'Do you deliver across India?',
-        body: 'Yes — we deliver pan-India from our Bengaluru atelier via trusted courier partners, with complimentary shipping on qualifying orders.',
+        body: 'Yes — we deliver pan-India via trusted courier partners, with complimentary shipping on qualifying orders.',
       },
       {
         heading: 'How does manual UPI payment verification work?',
@@ -227,12 +227,12 @@ export function ContentPageView({ forcedSlug }: { forcedSlug?: string }) {
             >
               <img
                 src="/images/build-your-own-hamper.webp"
-                alt="Mrida Living India Bengaluru Atelier"
+                alt="Mrida Living India Luxury Gifting Atelier"
                 className="w-full aspect-[16/9] object-cover"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#252E17]/50 via-transparent to-transparent" />
               <div className="absolute bottom-5 left-6 right-6 flex flex-wrap items-center justify-between gap-2 text-[#FAF6ED]">
-                <span className="text-[11px] uppercase tracking-[0.24em]">Bengaluru Gifting Atelier</span>
+                <span className="text-[11px] uppercase tracking-[0.24em]">Your Vision, Beautifully Curated.</span>
                 <span className="text-xs bg-white/15 backdrop-blur-md px-3.5 py-1 rounded-full border border-white/25">
                   Handcrafted · Customised · Pan-India
                 </span>
@@ -352,7 +352,7 @@ export function ContactPage() {
             variants={fadeUp}
             className="text-[11px] uppercase tracking-[0.26em] text-[#C6A46B] font-semibold"
           >
-            Bengaluru Concierge
+            Gifting Concierge
           </motion.p>
           <motion.h1
             initial="hidden"
@@ -472,7 +472,7 @@ export function ContactPage() {
               </div>
               <h2 className="font-serif-luxury text-3xl text-[#252E17]">Message Sent</h2>
               <p className="text-sm text-[#6B645A] max-w-md mx-auto">
-                Thank you for reaching out. Our Bengaluru concierge team has received your note and will respond shortly.
+                Thank you for reaching out. Our concierge team has received your note and will respond shortly.
               </p>
               <button
                 type="button"

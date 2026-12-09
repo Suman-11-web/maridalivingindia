@@ -17,6 +17,8 @@ interface ProductFormState {
   description: string
   regular_price: string
   discount_price: string
+  is_quotation_only: boolean
+  catalogue_segment: string
   stock_quantity: string
   low_stock_threshold: string
   weight_grams: string
@@ -38,6 +40,8 @@ const EMPTY_FORM: ProductFormState = {
   description: '',
   regular_price: '',
   discount_price: '',
+  is_quotation_only: false,
+  catalogue_segment: 'STANDARD',
   stock_quantity: '10',
   low_stock_threshold: '5',
   weight_grams: '850',
@@ -181,8 +185,10 @@ export function AdminProductsPage() {
         category: String(detail.category || ''),
         short_description: detail.short_description || '',
         description: detail.description || '',
-        regular_price: String(detail.regular_price || ''),
+        regular_price: detail.regular_price != null ? String(detail.regular_price) : '',
         discount_price: detail.discount_price ? String(detail.discount_price) : '',
+        is_quotation_only: Boolean(detail.is_quotation_only),
+        catalogue_segment: detail.catalogue_segment || 'STANDARD',
         stock_quantity: String(detail.stock_quantity ?? 0),
         low_stock_threshold: String(detail.low_stock_threshold ?? 5),
         weight_grams: String(detail.weight_grams ?? 850),
@@ -202,7 +208,11 @@ export function AdminProductsPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (form.discount_price && parseFloat(form.discount_price) >= parseFloat(form.regular_price)) {
+    if (!form.is_quotation_only && !form.regular_price) {
+      notify('Please provide a regular price or mark this product as Quotation Only.', 'err')
+      return
+    }
+    if (!form.is_quotation_only && form.discount_price && parseFloat(form.discount_price) >= parseFloat(form.regular_price)) {
       notify('Discounted price must be lower than the regular price.', 'err')
       return
     }
@@ -215,7 +225,8 @@ export function AdminProductsPage() {
       const payload = {
         ...form,
         category: Number(form.category || categories[0]?.id),
-        discount_price: form.discount_price ? form.discount_price : null,
+        regular_price: form.is_quotation_only ? null : form.regular_price,
+        discount_price: form.is_quotation_only ? null : (form.discount_price ? form.discount_price : null),
         stock_quantity: Math.max(0, Number(form.stock_quantity)),
         low_stock_threshold: Math.max(0, Number(form.low_stock_threshold)),
         weight_grams: Math.max(10, Number(form.weight_grams || 850)),
@@ -574,7 +585,7 @@ export function AdminProductsPage() {
                   </td>
                   <td className="p-3 font-mono">{p.sku}</td>
                   <td className="p-3">{p.category_name}</td>
-                  <td className="p-3 text-right font-semibold">{formatINR(p.effective_price)}</td>
+                  <td className="p-3 text-right font-semibold">{p.is_quotation_only || p.effective_price == null ? <span className="text-[#9A7B3B]">On Request</span> : formatINR(p.effective_price)}</td>
                   <td className={`p-3 text-right font-semibold ${p.stock_quantity <= p.low_stock_threshold ? 'text-red-700' : ''}`}>
                     {p.stock_quantity}
                   </td>
@@ -706,15 +717,38 @@ export function AdminProductsPage() {
                 {/* Pricing & Inventory */}
                 <fieldset className="bg-white border border-[#EDE2D2] p-5 rounded-lg space-y-4">
                   <legend className="px-2 font-semibold uppercase tracking-widest text-[#39451F]">Pricing &amp; Inventory</legend>
+                  <div className="flex flex-wrap items-center justify-between gap-4 pb-2 border-b border-[#EDE2D2]">
+                    <label className="flex items-center gap-2 cursor-pointer font-medium text-[#252E17]">
+                      <input
+                        type="checkbox"
+                        checked={form.is_quotation_only}
+                        onChange={(e) => setForm({ ...form, is_quotation_only: e.target.checked, regular_price: e.target.checked ? '' : form.regular_price, discount_price: e.target.checked ? '' : form.discount_price })}
+                        className="accent-[#39451F]"
+                      />
+                      Quotation-Only Product (Custom Pricing — No Online Checkout)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <label className="font-medium text-[#252E17]">Catalogue Segment:</label>
+                      <select
+                        value={form.catalogue_segment}
+                        onChange={(e) => setForm({ ...form, catalogue_segment: e.target.value })}
+                        className="border border-[#EDE2D2] px-3 py-1.5 bg-white"
+                      >
+                        <option value="STANDARD">Standard Storefront</option>
+                        <option value="WEDDING">Wedding Catalogue</option>
+                        <option value="CORPORATE">Corporate Catalogue</option>
+                      </select>
+                    </div>
+                  </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                     <div>
-                      <label className="block font-medium text-[#252E17] mb-1">Regular Price (₹) *</label>
-                      <input required type="number" step="0.01" min="1" value={form.regular_price} onChange={(e) => setForm({ ...form, regular_price: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2" />
+                      <label className="block font-medium text-[#252E17] mb-1">Regular Price (₹){form.is_quotation_only ? '' : ' *'}</label>
+                      <input required={!form.is_quotation_only} disabled={form.is_quotation_only} type="number" step="0.01" min="1" placeholder={form.is_quotation_only ? 'Price on Request' : ''} value={form.regular_price} onChange={(e) => setForm({ ...form, regular_price: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2 disabled:bg-[#FAF6ED] disabled:text-[#929D79]" />
                     </div>
                     <div>
                       <label className="block font-medium text-[#252E17] mb-1">Discounted Price (₹)</label>
-                      <input type="number" step="0.01" min="1" value={form.discount_price} onChange={(e) => setForm({ ...form, discount_price: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2" />
-                      {discountPct > 0 && <p className="text-[11px] text-[#39451F] mt-1 font-medium">Discount: {discountPct}% off</p>}
+                      <input disabled={form.is_quotation_only} type="number" step="0.01" min="1" value={form.discount_price} onChange={(e) => setForm({ ...form, discount_price: e.target.value })} className="w-full border border-[#EDE2D2] px-3 py-2 disabled:bg-[#FAF6ED]" />
+                      {!form.is_quotation_only && discountPct > 0 && <p className="text-[11px] text-[#39451F] mt-1 font-medium">Discount: {discountPct}% off</p>}
                     </div>
                     <div>
                       <label className="block font-medium text-[#252E17] mb-1">Available Stock *</label>

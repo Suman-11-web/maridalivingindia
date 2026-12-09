@@ -27,6 +27,10 @@ export interface WebsiteSettings {
   pinterest_url: string
   footer_about: string
   shipping_info_summary: string
+  show_wedding_catalogue?: boolean
+  show_corporate_catalogue?: boolean
+  wedding_catalogue_url?: string
+  corporate_catalogue_url?: string
   default_seo_title: string
   default_seo_description: string
   navigation_links: { label: string; path: string }[]
@@ -112,10 +116,13 @@ export interface Product {
   description?: string
   whats_included?: string[]
   delivery_info?: string
-  regular_price: string
+  regular_price: string | null
   discount_price: string | null
-  effective_price: string
+  effective_price: string | null
   discount_percent: number
+  is_quotation_only?: boolean
+  catalogue_segment?: 'STANDARD' | 'WEDDING' | 'CORPORATE'
+  catalogue_source_key?: string
   stock_quantity: number
   low_stock_threshold: number
   in_stock: boolean

@@ -1,7 +1,8 @@
 import csv
 from decimal import Decimal, InvalidOperation
 from io import StringIO
-from django.db.models import F, Q
+from django.core.cache import cache
+from django.db.models import Count, F, Q
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.utils.text import slugify
@@ -28,6 +29,22 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from apps.core_utils import optimize_and_strip_image, sanitize_csv_cell
 from apps.inventory.models import InventoryMovement
 from apps.inventory.services import release_expired_reservations
+
+CATALOGUE_CACHE_VERSION_KEY = "mrida:catalogue:v"
+PUBLIC_CACHE_TTL = 60
+
+
+def _catalogue_cache_version() -> int:
+    ver = cache.get(CATALOGUE_CACHE_VERSION_KEY)
+    if ver is None:
+        cache.set(CATALOGUE_CACHE_VERSION_KEY, 1, None)
+        return 1
+    return int(ver)
+
+
+def invalidate_catalogue_cache() -> None:
+    ver = _catalogue_cache_version()
+    cache.set(CATALOGUE_CACHE_VERSION_KEY, ver + 1, None)
 
 
 class PublicProductListView(generics.ListAPIView):
@@ -57,14 +74,17 @@ class PublicProductListView(generics.ListAPIView):
         occ = (params.get("occasion") or "").strip()
         if occ:
             qs = qs.filter(occasions__slug=occ)
-        if params.get("featured") == "true":
+        if params.get("featured") == "true" or params.get("is_featured") == "true":
             qs = qs.filter(is_featured=True)
-        if params.get("bestseller") == "true":
+        if params.get("bestseller") == "true" or params.get("is_bestseller") == "true":
             qs = qs.filter(is_bestseller=True)
         if params.get("seasonal") == "true":
             qs = qs.filter(is_seasonal=True)
+        seg = (params.get("catalogue_segment") or "").strip().upper()
+        if seg in ("STANDARD", "WEDDING", "CORPORATE"):
+            qs = qs.filter(catalogue_segment=seg)
         if params.get("in_stock") == "true":
-            qs = qs.filter(Q(stock_quantity__gt=0) | Q(variants__stock_quantity__gt=0)).distinct()
+            qs = qs.filter(is_quotation_only=False).filter(Q(stock_quantity__gt=0) | Q(variants__stock_quantity__gt=0)).distinct()
 
         ids_param = (params.get("ids") or "").strip()
         if ids_param:
@@ -92,12 +112,24 @@ class PublicProductListView(generics.ListAPIView):
         if sort == "newest":
             qs = qs.order_by("-created_at", "-id")
         elif sort == "price_asc":
-            qs = qs.order_by("effective_price_sort", "id")
+            qs = qs.order_by(F("effective_price_sort").asc(nulls_last=True), "id")
         elif sort == "price_desc":
-            qs = qs.order_by("-effective_price_sort", "-id")
+            qs = qs.order_by(F("effective_price_sort").desc(nulls_last=True), "-id")
         else:
             qs = qs.order_by("-is_featured", "-popularity_score", "-created_at", "-id")
         return qs.distinct()
+
+    def list(self, request, *args, **kwargs):
+        cache_key = f"mrida:pub:products:v{_catalogue_cache_version()}:{request.get_full_path()}"
+        cached = cache.get(cache_key)
+        if cached is not None:
+            resp = Response(cached)
+            resp["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+            return resp
+        resp = super().list(request, *args, **kwargs)
+        cache.set(cache_key, resp.data, PUBLIC_CACHE_TTL)
+        resp["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+        return resp
 
 
 class PublicProductDetailView(generics.RetrieveAPIView):
@@ -119,14 +151,38 @@ class PublicCategoryListView(generics.ListAPIView):
     pagination_class = None
 
     def get_queryset(self):
-        return Category.objects.filter(is_active=True)
+        return Category.objects.filter(is_active=True).annotate(
+            active_product_count=Count(
+                "products",
+                filter=Q(products__is_active=True, products__is_archived=False),
+            )
+        )
+
+    def list(self, request, *args, **kwargs):
+        cache_key = f"mrida:pub:categories:v{_catalogue_cache_version()}"
+        cached = cache.get(cache_key)
+        if cached is not None:
+            resp = Response(cached)
+            resp["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+            return resp
+        resp = super().list(request, *args, **kwargs)
+        cache.set(cache_key, resp.data, PUBLIC_CACHE_TTL)
+        resp["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+        return resp
 
 
 class PublicCategoryDetailView(generics.RetrieveAPIView):
     permission_classes = [AllowAny]
     serializer_class = CategorySerializer
     lookup_field = "slug"
-    queryset = Category.objects.filter(is_active=True)
+
+    def get_queryset(self):
+        return Category.objects.filter(is_active=True).annotate(
+            active_product_count=Count(
+                "products",
+                filter=Q(products__is_active=True, products__is_archived=False),
+            )
+        )
 
 
 class PublicOccasionListView(generics.ListAPIView):
@@ -134,6 +190,18 @@ class PublicOccasionListView(generics.ListAPIView):
     serializer_class = OccasionSerializer
     pagination_class = None
     queryset = Occasion.objects.filter(is_active=True)
+
+    def list(self, request, *args, **kwargs):
+        cache_key = f"mrida:pub:occasions:v{_catalogue_cache_version()}"
+        cached = cache.get(cache_key)
+        if cached is not None:
+            resp = Response(cached)
+            resp["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+            return resp
+        resp = super().list(request, *args, **kwargs)
+        cache.set(cache_key, resp.data, PUBLIC_CACHE_TTL)
+        resp["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300"
+        return resp
 
 
 class PublicPackagingListView(generics.ListAPIView):
@@ -148,8 +216,27 @@ class PublicPackagingListView(generics.ListAPIView):
 class AdminCategoryViewSet(viewsets.ModelViewSet):
     permission_classes = [capability_permission("can_manage_catalogue")]
     serializer_class = CategorySerializer
-    queryset = Category.objects.all()
     pagination_class = None
+
+    def get_queryset(self):
+        return Category.objects.all().annotate(
+            active_product_count=Count(
+                "products",
+                filter=Q(products__is_active=True, products__is_archived=False),
+            )
+        )
+
+    def perform_create(self, serializer):
+        serializer.save()
+        invalidate_catalogue_cache()
+
+    def perform_update(self, serializer):
+        serializer.save()
+        invalidate_catalogue_cache()
+
+    def perform_destroy(self, instance):
+        instance.delete()
+        invalidate_catalogue_cache()
 
 
 class AdminPackagingViewSet(viewsets.ModelViewSet):
@@ -157,6 +244,18 @@ class AdminPackagingViewSet(viewsets.ModelViewSet):
     serializer_class = GiftPackagingSerializer
     queryset = GiftPackaging.objects.all()
     pagination_class = None
+
+    def perform_create(self, serializer):
+        serializer.save()
+        invalidate_catalogue_cache()
+
+    def perform_update(self, serializer):
+        serializer.save()
+        invalidate_catalogue_cache()
+
+    def perform_destroy(self, instance):
+        instance.delete()
+        invalidate_catalogue_cache()
 
 
 class AdminVariantViewSet(viewsets.ModelViewSet):
@@ -191,10 +290,12 @@ class AdminProductViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         obj = serializer.save()
+        invalidate_catalogue_cache()
         log_admin_action(self.request, "PRODUCT_CREATED", "Product", obj.id, f"Created product {obj.title} ({obj.sku})")
 
     def perform_update(self, serializer):
         obj = serializer.save()
+        invalidate_catalogue_cache()
         log_admin_action(self.request, "PRODUCT_UPDATED", "Product", obj.id, f"Updated product {obj.title}")
 
     def destroy(self, request, *args, **kwargs):
@@ -226,6 +327,7 @@ class AdminProductViewSet(viewsets.ModelViewSet):
         if product.is_active:
             product.is_archived = False
         product.save(update_fields=["is_active", "is_archived", "updated_at"])
+        invalidate_catalogue_cache()
         log_admin_action(request, "PRODUCT_PUBLISH_TOGGLED", "Product", product.id, f"Published={product.is_active}: {product.title}")
         return Response({"id": product.id, "is_active": product.is_active, "is_archived": product.is_archived})
 
@@ -245,6 +347,8 @@ class AdminProductViewSet(viewsets.ModelViewSet):
             delivery_info=src.delivery_info,
             regular_price=src.regular_price,
             discount_price=src.discount_price,
+            is_quotation_only=src.is_quotation_only,
+            catalogue_segment=src.catalogue_segment,
             stock_quantity=src.stock_quantity,
             low_stock_threshold=src.low_stock_threshold,
             weight_grams=src.weight_grams,
@@ -355,7 +459,7 @@ class AdminProductViewSet(viewsets.ModelViewSet):
                 sanitize_csv_cell(p.sku),
                 sanitize_csv_cell(p.title),
                 sanitize_csv_cell(p.category.slug),
-                str(p.regular_price),
+                "On Request" if p.is_quotation_only else str(p.regular_price or ""),
                 str(p.discount_price or ""),
                 str(p.stock_quantity),
                 "Yes" if p.is_active else "No",

@@ -17,7 +17,7 @@ class PublicCorporateEnquirySerializer(serializers.ModelSerializer):
         model = CorporateEnquiry
         fields = [
             "id", "customer_name", "company_name", "email", "phone",
-            "required_quantity", "estimated_budget", "required_delivery_date",
+            "selected_collection", "required_quantity", "estimated_budget", "required_delivery_date",
             "gifting_occasion", "custom_branding_requirements", "additional_message",
         ]
 
@@ -34,8 +34,9 @@ class PublicWeddingEnquirySerializer(serializers.ModelSerializer):
         model = WeddingEnquiry
         fields = [
             "id", "customer_name", "couple_or_family_name", "email", "phone",
-            "event_type", "event_date", "event_city", "required_quantity",
-            "estimated_budget", "customisation_preferences", "additional_message",
+            "selected_collection", "event_type", "event_date", "event_city", "required_quantity",
+            "estimated_budget", "preferred_color_theme", "packaging_preferences",
+            "greeting_card_requirements", "customisation_preferences", "additional_message",
         ]
 
 

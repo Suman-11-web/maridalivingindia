@@ -20,9 +20,11 @@ export function ProductCard({ product, onQuickView }: ProductCardProps) {
   const wished = has(product.id)
   const [added, setAdded] = useState(false)
 
+  const isQuotationOnly = Boolean(product.is_quotation_only || !product.effective_price)
+
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault()
-    if (!product.in_stock) return
+    if (isQuotationOnly || !product.in_stock || !product.effective_price) return
     addItem({
       item_type: 'PRODUCT',
       product_id: product.id,
@@ -65,12 +67,17 @@ export function ProductCard({ product, onQuickView }: ProductCardProps) {
 
         {/* Top-left subtle badge */}
         <div className="absolute top-3 left-3 flex flex-col gap-1.5">
-          {product.discount_percent > 0 && (
+          {isQuotationOnly && (
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] tracking-wider uppercase font-medium bg-[#C6A46B] text-[#252E17]">
+              Custom Quote
+            </span>
+          )}
+          {!isQuotationOnly && product.discount_percent > 0 && (
             <span className="px-2.5 py-0.5 rounded-full text-[10px] tracking-wider uppercase font-medium bg-[#39451F] text-[#FAF6ED]">
               Save {product.discount_percent}%
             </span>
           )}
-          {!product.in_stock && (
+          {!isQuotationOnly && !product.in_stock && (
             <span className="px-2.5 py-0.5 rounded-full text-[10px] tracking-wider uppercase bg-[#29251F]/90 text-white">
               Sold Out
             </span>
@@ -110,24 +117,43 @@ export function ProductCard({ product, onQuickView }: ProductCardProps) {
           {product.title}
         </Link>
         <div className="mt-1 flex items-baseline gap-2">
-          <span className="text-sm font-semibold text-[#252E17]">
-            {formatINR(product.effective_price)}
-          </span>
-          {product.discount_price && parseFloat(product.discount_price) < parseFloat(product.regular_price) && (
-            <span className="text-xs line-through text-[#929D79]">
-              {formatINR(product.regular_price)}
+          {isQuotationOnly ? (
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#9A7B46]">
+              Pricing on Request
             </span>
+          ) : (
+            <>
+              <span className="text-sm font-semibold text-[#252E17]">
+                {formatINR(product.effective_price || '0')}
+              </span>
+              {product.discount_price &&
+                product.regular_price &&
+                parseFloat(product.discount_price) < parseFloat(product.regular_price) && (
+                  <span className="text-xs line-through text-[#929D79]">
+                    {formatINR(product.regular_price)}
+                  </span>
+                )}
+            </>
           )}
         </div>
 
-        <button
-          onClick={handleQuickAdd}
-          disabled={!product.in_stock}
-          className="mt-3.5 w-full rounded-full bg-[#39451F] hover:bg-[#252E17] text-[#FAF6ED] py-2.5 text-xs font-medium tracking-wide inline-flex items-center justify-center gap-1.5 transition disabled:opacity-40"
-        >
-          {added ? <Check className="w-3.5 h-3.5" /> : <ShoppingBag className="w-3.5 h-3.5" />}
-          {added ? 'Added to Bag' : 'Add to Cart'}
-        </button>
+        {isQuotationOnly ? (
+          <Link
+            to={product.catalogue_segment === 'CORPORATE' ? '/corporate-gifting' : `/product/${product.slug}`}
+            className="mt-3.5 w-full rounded-full bg-[#39451F] hover:bg-[#252E17] text-[#FAF6ED] py-2.5 text-xs font-medium tracking-wide inline-flex items-center justify-center gap-1.5 transition"
+          >
+            Request a Quote
+          </Link>
+        ) : (
+          <button
+            onClick={handleQuickAdd}
+            disabled={!product.in_stock}
+            className="mt-3.5 w-full rounded-full bg-[#39451F] hover:bg-[#252E17] text-[#FAF6ED] py-2.5 text-xs font-medium tracking-wide inline-flex items-center justify-center gap-1.5 transition disabled:opacity-40"
+          >
+            {added ? <Check className="w-3.5 h-3.5" /> : <ShoppingBag className="w-3.5 h-3.5" />}
+            {added ? 'Added to Bag' : 'Add to Cart'}
+          </button>
+        )}
       </div>
     </motion.article>
   )
