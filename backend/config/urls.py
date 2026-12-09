@@ -59,6 +59,12 @@ from apps.hampers.views import (
     PublicHamperBuilderOptionsView,
     PublicHamperValidateView,
 )
+from apps.notifications.views import (
+    AdminEmailNotificationLogListView,
+    AdminEmailNotificationRetryView,
+    AdminEmailSettingsView,
+    AdminSendTestEmailView,
+)
 from apps.orders.views import (
     AdminOrderViewSet,
     PublicCartValidateView,
@@ -165,6 +171,10 @@ api_v1_patterns = [
     path("admin/settings/payment/", AdminPaymentSettingsView.as_view(), name="admin-payment-settings"),
     path("admin/settings/shipping/", AdminShippingSettingsView.as_view(), name="admin-shipping-settings"),
     path("admin/settings/website/", AdminWebsiteSettingsView.as_view(), name="admin-website-settings"),
+    path("admin/notifications/settings/", AdminEmailSettingsView.as_view(), name="admin-notifications-settings"),
+    path("admin/notifications/test-email/", AdminSendTestEmailView.as_view(), name="admin-notifications-test-email"),
+    path("admin/notifications/logs/", AdminEmailNotificationLogListView.as_view(), name="admin-notifications-logs"),
+    path("admin/notifications/logs/<int:pk>/retry/", AdminEmailNotificationRetryView.as_view(), name="admin-notifications-retry"),
     path("admin/enquiries/bulk/", AdminBulkEnquiryListView.as_view(), name="admin-bulk-enquiries-list"),
     path("admin/enquiries/bulk/export-csv/", AdminBulkEnquiryExportCSVView.as_view(), name="admin-bulk-enquiries-export"),
     path("admin/reports/export/", AdminReportExportView.as_view(), name="admin-report-export"),

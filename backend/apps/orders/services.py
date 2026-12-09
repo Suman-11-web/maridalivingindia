@@ -425,6 +425,14 @@ def create_guest_order(payload: dict) -> Order:
         category="FULFILMENT",
         note="Order created by guest checkout.",
     )
+
+    def _post_create_notifications():
+        from apps.notifications.services import notify_low_stock_products, notify_new_order
+
+        notify_new_order(order)
+        notify_low_stock_products(order)
+
+    transaction.on_commit(_post_create_notifications)
     return order
 
 

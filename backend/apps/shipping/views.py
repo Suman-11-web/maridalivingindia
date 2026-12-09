@@ -342,6 +342,26 @@ class AdminManualShipmentView(APIView):
 
         shipment.last_synced_at = timezone.now()
         shipment.save()
+        from apps.notifications.services import notify_customer_order_event
+
+        extra_ship = {
+            "courier_name": shipment.courier_name,
+            "tracking_number": shipment.tracking_number or shipment.awb_code,
+            "tracking_url": shipment.tracking_url,
+            "shipment_status": new_ship_status,
+        }
+        if new_ship_status == "SHIPPED":
+            notify_customer_order_event(order, "CUSTOMER_SHIPMENT_DISPATCHED", extra=extra_ship)
+        elif new_ship_status == "IN_TRANSIT":
+            notify_customer_order_event(
+                order,
+                "CUSTOMER_TRACKING_UPDATED",
+                dedupe_suffix=f"{new_ship_status}:{awb or shipment.id}",
+                extra=extra_ship,
+            )
+        elif new_ship_status == "DELIVERED":
+            notify_customer_order_event(order, "CUSTOMER_ORDER_DELIVERED", extra=extra_ship)
+
         log_admin_action(
             request,
             "MANUAL_SHIPMENT_SAVED",

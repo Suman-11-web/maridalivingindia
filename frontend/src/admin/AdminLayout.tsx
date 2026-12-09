@@ -63,6 +63,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     title: 'SYSTEM',
     items: [
       { label: 'Payment Settings', to: '/admin/settings/payment', icon: Settings, capability: 'can_manage_settings' },
+      { label: 'Email & Notifications', to: '/admin/settings/notifications', icon: Mail, capability: 'can_manage_settings' },
       { label: 'Staff & Roles', to: '/admin/staff', icon: Shield, capability: 'can_manage_settings' },
       { label: 'Activity Logs', to: '/admin/activity-logs', icon: Activity, capability: 'can_view_reports' },
     ],

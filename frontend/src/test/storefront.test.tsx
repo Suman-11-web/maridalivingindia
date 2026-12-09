@@ -390,5 +390,87 @@ describe('Mrida Living India — Frontend Unit & Component Suite', () => {
       expect(screen.getByText(/Page Not Found/i)).toBeInTheDocument()
     })
   })
+
+  it('13. renders AdminNotificationsPage with Gmail SMTP config, never exposes App Password, toggles guide, and sends test email', async () => {
+    const { AdminNotificationsPage } = await import('../admin/AdminNotificationsPage')
+    const mockSettings = {
+      enabled: true,
+      smtp_provider: 'GMAIL',
+      smtp_host: 'smtp.gmail.com',
+      smtp_port: 587,
+      smtp_use_tls: true,
+      sender_name: 'Mrida Living India',
+      sender_email: 'mridaliving11@gmail.com',
+      has_app_password: true,
+      app_password_updated_at: '2026-12-09T10:00:00Z',
+      encryption_key_configured: true,
+      recipient_email: 'mridaliving11@gmail.com',
+      additional_recipients: '',
+      reply_to_email: 'mridaliving11@gmail.com',
+      notify_wedding_enquiries: true,
+      notify_corporate_enquiries: true,
+      notify_event_hospitality_enquiries: true,
+      notify_contact_enquiries: true,
+      notify_merchant_new_order: false,
+      notify_merchant_utr_submitted: false,
+      notify_merchant_low_stock: false,
+      notify_customer_order_confirmed: false,
+      notify_customer_payment_verified: false,
+      notify_customer_payment_rejected: false,
+      notify_customer_shipment_dispatched: false,
+      notify_customer_tracking_updated: false,
+      notify_customer_order_delivered: false,
+      last_test_status: 'CONFIGURATION_SAVED',
+      last_test_message: '',
+      last_test_at: null,
+      updated_at: '2026-12-09T10:00:00Z',
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/admin/notifications/test-email/') && init?.method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              success: true,
+              status_code: 'TEST_ACCEPTED',
+              message: 'Test email accepted by SMTP server for mridaliving11@gmail.com.',
+              settings: { ...mockSettings, last_test_status: 'TEST_ACCEPTED' },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        if (url.includes('/admin/notifications/settings/')) {
+          return new Response(JSON.stringify(mockSettings), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return new Response(JSON.stringify({ results: [], counts: { total: 0, sent: 0, failed: 0, pending: 0 } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      })
+    )
+
+    wrap(<AdminNotificationsPage />)
+    await waitFor(() => {
+      expect(screen.getByText('Email & Notifications')).toBeInTheDocument()
+      expect(screen.getByText(/smtp\.gmail\.com · Port 587 · STARTTLS/)).toBeInTheDocument()
+      expect(screen.getByText(/App Password Configured/i)).toBeInTheDocument()
+    })
+
+    const pwdInput = screen.getByLabelText(/Gmail App Password/i) as HTMLInputElement
+    expect(pwdInput.value).toBe('')
+
+    fireEvent.click(screen.getByRole('button', { name: /How to Generate a Gmail App Password/i }))
+    expect(screen.getByText(/2-Step Verification/i)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Send Test Email/i }))
+    await waitFor(() => {
+      expect(screen.getAllByText(/Test email accepted by SMTP server/i).length).toBeGreaterThanOrEqual(1)
+    })
+  })
 })
 

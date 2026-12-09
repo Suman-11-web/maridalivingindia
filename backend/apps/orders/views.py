@@ -197,6 +197,22 @@ class AdminOrderViewSet(viewsets.ReadOnlyModelViewSet):
             if new_status == "DELIVERED" and hasattr(order, "shipment"):
                 order.shipment.delivered_at = timezone.now()
                 order.shipment.save(update_fields=["delivered_at", "updated_at"])
+            from apps.notifications.services import notify_customer_order_event
+            if new_status == "CONFIRMED":
+                notify_customer_order_event(order, "CUSTOMER_ORDER_CONFIRMED")
+            elif new_status == "SHIPPED":
+                sh = getattr(order, "shipment", None)
+                notify_customer_order_event(
+                    order,
+                    "CUSTOMER_SHIPMENT_DISPATCHED",
+                    extra={
+                        "courier_name": getattr(sh, "courier_name", ""),
+                        "tracking_number": getattr(sh, "tracking_number", "") or getattr(sh, "awb_code", ""),
+                        "tracking_url": getattr(sh, "tracking_url", ""),
+                    },
+                )
+            elif new_status == "DELIVERED":
+                notify_customer_order_event(order, "CUSTOMER_ORDER_DELIVERED")
         log_admin_action(request, "ORDER_FULFILMENT_UPDATED", "Order", order.id, f"{order.order_number} -> {new_status}")
         return Response(AdminOrderDetailSerializer(order).data)
 
@@ -208,6 +224,18 @@ class AdminOrderViewSet(viewsets.ReadOnlyModelViewSet):
             if field in request.data:
                 setattr(shipment, field, request.data[field] or (None if field == "estimated_delivery_date" else ""))
         shipment.save()
+        from apps.notifications.services import notify_customer_order_event
+        notify_customer_order_event(
+            order,
+            "CUSTOMER_TRACKING_UPDATED",
+            dedupe_suffix=shipment.tracking_number or str(int(timezone.now().timestamp() // 60)),
+            extra={
+                "courier_name": shipment.courier_name,
+                "tracking_number": shipment.tracking_number or shipment.awb_code,
+                "tracking_url": shipment.tracking_url,
+                "shipment_status": shipment.shipment_status,
+            },
+        )
         log_admin_action(request, "ORDER_TRACKING_UPDATED", "Order", order.id, f"Updated tracking for {order.order_number}")
         return Response(AdminOrderDetailSerializer(order).data)
 

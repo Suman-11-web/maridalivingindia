@@ -34,6 +34,7 @@ const AdminWebsiteSettingsPage = lazy(() => import('./admin/AdminBusinessCmsSyst
 const AdminReportsPage = lazy(() => import('./admin/AdminBusinessCmsSystemPage').then((m) => ({ default: m.AdminReportsPage })))
 const AdminShippingDashboardPage = lazy(() => import('./admin/AdminShippingDashboardPage').then((m) => ({ default: m.AdminShippingDashboardPage })))
 const AdminEnquiriesPage = lazy(() => import('./admin/AdminEnquiriesPage').then((m) => ({ default: m.AdminEnquiriesPage })))
+const AdminNotificationsPage = lazy(() => import('./admin/AdminNotificationsPage').then((m) => ({ default: m.AdminNotificationsPage })))
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -244,6 +245,7 @@ export function App() {
                 }
               />
               <Route path="settings/payment" element={<AdminPaymentSettingsPage />} />
+              <Route path="settings/notifications" element={<AdminNotificationsPage />} />
               <Route
                 path="staff"
                 element={<AdminSimpleResourcePage title="Staff & Roles" endpoint="/admin/staff/users/" columns={[{ key: 'username', label: 'Username' }, { key: 'email', label: 'Email' }, { key: 'role_name', label: 'Role' }, { key: 'is_active', label: 'Active' }]} />}

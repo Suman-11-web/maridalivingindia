@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.analytics",
     "apps.cms",
     "apps.audit",
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [
@@ -216,6 +217,8 @@ REST_FRAMEWORK = {
         "checkout": "20/minute",
         "payment_submit": "15/minute",
         "enquiry": "15/minute",
+        "email_test": "5/minute",
+        "email_retry": "15/minute",
     },
     "EXCEPTION_HANDLER": "config.exceptions.custom_exception_handler",
 }

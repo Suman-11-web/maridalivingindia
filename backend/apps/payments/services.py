@@ -63,6 +63,10 @@ def submit_upi_payment_proof(order: Order, utr_number: str, payer_vpa: str = "",
         category="PAYMENT",
         note=f"UTR {clean_utr} submitted by customer for review.",
     )
+    def _on_utr_commit():
+        from apps.notifications.services import notify_utr_submitted
+        notify_utr_submitted(order, submission)
+    transaction.on_commit(_on_utr_commit)
     return submission
 
 
@@ -123,6 +127,11 @@ def approve_upi_payment(payment: Payment, actor, received_amount: Decimal, verif
         note=f"Approved by {actor.email} (UTR: {clean_utr}, Amount: ₹{received_amount}).",
         changed_by=actor,
     )
+    def _on_approve_commit():
+        from apps.notifications.services import notify_customer_order_event
+        notify_customer_order_event(order, "CUSTOMER_PAYMENT_VERIFIED")
+        notify_customer_order_event(order, "CUSTOMER_ORDER_CONFIRMED")
+    transaction.on_commit(_on_approve_commit)
     return payment
 
 
@@ -160,6 +169,16 @@ def reject_upi_payment(payment: Payment, actor, reason: str) -> Payment:
         note=f"Payment rejected: {reason.strip()}",
         changed_by=actor,
     )
+    rejection_note = reason.strip()
+    def _on_reject_commit():
+        from apps.notifications.services import notify_customer_order_event
+        notify_customer_order_event(
+            order,
+            "CUSTOMER_PAYMENT_REJECTED",
+            dedupe_suffix=str(int(timezone.now().timestamp() // 60)),
+            extra={"reason": rejection_note},
+        )
+    transaction.on_commit(_on_reject_commit)
     return payment
 
 

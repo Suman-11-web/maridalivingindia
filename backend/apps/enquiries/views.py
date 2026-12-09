@@ -182,6 +182,12 @@ class PublicCorporateEnquiryCreateView(generics.CreateAPIView):
     serializer_class = PublicCorporateEnquirySerializer
     queryset = CorporateEnquiry.objects.all()
 
+    def perform_create(self, serializer):
+        instance = serializer.save()
+        from apps.notifications.services import notify_corporate_enquiry
+
+        notify_corporate_enquiry(instance)
+
 
 class PublicWeddingEnquiryCreateView(generics.CreateAPIView):
     permission_classes = [AllowAny]
@@ -190,6 +196,12 @@ class PublicWeddingEnquiryCreateView(generics.CreateAPIView):
     serializer_class = PublicWeddingEnquirySerializer
     queryset = WeddingEnquiry.objects.all()
 
+    def perform_create(self, serializer):
+        instance = serializer.save()
+        from apps.notifications.services import notify_wedding_enquiry
+
+        notify_wedding_enquiry(instance)
+
 
 class PublicContactCreateView(generics.CreateAPIView):
     permission_classes = [AllowAny]
@@ -197,6 +209,12 @@ class PublicContactCreateView(generics.CreateAPIView):
     throttle_scope = "enquiry"
     serializer_class = PublicContactEnquirySerializer
     queryset = ContactEnquiry.objects.all()
+
+    def perform_create(self, serializer):
+        instance = serializer.save()
+        from apps.notifications.services import notify_contact_enquiry
+
+        notify_contact_enquiry(instance)
 
 
 class AdminCorporateEnquiryViewSet(viewsets.ModelViewSet):
