@@ -18,7 +18,7 @@ import {
 import { apiRequest, formatINR, resolveMediaUrl } from '../services/api'
 import type { Product } from '../types'
 import { ProductCard } from '../components/ProductCard'
-import { usePageSEO } from '../hooks/useSiteSettings'
+import { buildOrganizationGraph, usePageSEO, useSiteSettings } from '../hooks/useSiteSettings'
 import { useCartStore } from '../stores/cartStore'
 import { useToastStore } from '../components/ToastContainer'
 
@@ -41,9 +41,21 @@ const COLLECTIONS = [
 const EASE_LUXURY: [number, number, number, number] = [0.22, 1, 0.36, 1]
 
 export function HomePage() {
+  const { data: siteData } = useSiteSettings()
+  const siteSettings = siteData?.settings
   usePageSEO(
-    'Mrida Living India — Luxury Gifting & Customised Hampers',
-    'Your Vision, Beautifully Curated. Luxury wedding hampers, corporate gifting, candles, and Build Your Own Hamper delivered across India.'
+    siteSettings?.default_seo_title ||
+      'Mrida Living India | Premium Gift Hampers & Customized Corporate Gifting in Bengaluru',
+    siteSettings?.default_seo_description ||
+      'Discover luxury gift hampers, customized corporate gifting, wedding return gifts, festive hampers, and Build Your Own Hamper by Mrida Living India in Bengaluru with pan-India delivery.',
+    {
+      canonicalPath: '/',
+      ogImage: siteSettings?.social_share_image_url || '/images/hero-bg.webp',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': buildOrganizationGraph(siteSettings),
+      },
+    }
   )
   const [quickProduct, setQuickProduct] = useState<Product | null>(null)
   const [openFaq, setOpenFaq] = useState<number | null>(0)
@@ -372,8 +384,11 @@ export function HomePage() {
         >
           <img
             src="/images/catalogues/corporate/signature-everyday-set.webp"
-            alt="Corporate Gifting Made Thoughtful"
+            alt="Customized corporate gift hampers in Bengaluru by Mrida Living India"
+            width={1000}
+            height={1000}
             loading="lazy"
+            decoding="async"
             className="absolute inset-0 w-full h-full object-cover object-right transition-transform duration-700 ease-out group-hover:scale-105"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-[#FAF6ED]/96 via-[#FAF6ED]/84 to-transparent" />
@@ -411,8 +426,11 @@ export function HomePage() {
         >
           <img
             src="/images/catalogues/wedding/the-bridesmaid-box.webp"
-            alt="Wedding and Occasion Gifting"
+            alt="Luxury wedding hampers and return gifts by Mrida Living India"
+            width={1000}
+            height={750}
             loading="lazy"
+            decoding="async"
             className="absolute inset-0 w-full h-full object-cover object-right transition-transform duration-700 ease-out group-hover:scale-105"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-[#FAF6ED]/96 via-[#FAF6ED]/84 to-transparent" />
@@ -526,7 +544,7 @@ export function HomePage() {
               About <em className="italic text-[#39451F]">Mrida Living India</em>
             </h2>
             <p className="text-sm text-[#544E46] leading-relaxed">
-              We believe gifting is a beautiful way to express love, gratitude and appreciation. At Mrida Living India, we curate bespoke hampers for weddings, corporate events and every meaningful celebration.
+              We believe gifting is a beautiful way to express love, gratitude and appreciation. From our Bengaluru studio, Mrida Living India curates customized gift hampers, wedding return gifts, festive hampers, and corporate gifting solutions delivered across India.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
               {[
@@ -548,8 +566,11 @@ export function HomePage() {
             <div className="overflow-hidden rounded-2xl border border-[#E8DFCE]">
               <img
                 src="/images/build-your-own-hamper.webp"
-                alt="About Mrida Living India Luxury Gifting Atelier"
+                alt="Mrida Living India luxury gifting studio in Bengaluru"
+                width={1200}
+                height={900}
                 loading="lazy"
+                decoding="async"
                 className="w-full aspect-[4/3] object-cover hover:scale-105 transition duration-700"
               />
             </div>
@@ -583,8 +604,11 @@ export function HomePage() {
               >
                 <img
                   src={col.img}
-                  alt={col.name}
+                  alt={`${col.name} by Mrida Living India`}
+                  width={600}
+                  height={600}
                   loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover group-hover:scale-110 transition duration-700 ease-out"
                 />
                 <div className="absolute inset-0 bg-[#252E17]/45 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end p-3">

@@ -472,5 +472,28 @@ describe('Mrida Living India — Frontend Unit & Component Suite', () => {
       expect(screen.getAllByText(/Test email accepted by SMTP server/i).length).toBeGreaterThanOrEqual(1)
     })
   })
+
+  it('14. sets canonical, Open Graph, Twitter cards, JSON-LD Organization/WebSite, and noindex on NotFoundPage', async () => {
+    const { NotFoundPage } = await import('../pages/StaticPages')
+    const { unmount } = wrap(<HomePage />)
+    await waitFor(() => {
+      expect(document.title).toContain('Mrida Living India')
+      expect(document.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBeTruthy()
+      expect(document.querySelector('meta[property="og:site_name"]')?.getAttribute('content')).toBe('Mrida Living India')
+      expect(document.querySelector('meta[name="twitter:card"]')?.getAttribute('content')).toBe('summary_large_image')
+      expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('index, follow')
+      const jsonLdEl = document.getElementById('mrida-jsonld-structured-data')
+      expect(jsonLdEl).toBeInTheDocument()
+      const parsed = JSON.parse(jsonLdEl?.textContent || '{}')
+      expect(JSON.stringify(parsed)).toContain('Organization')
+      expect(JSON.stringify(parsed)).toContain('WebSite')
+    })
+    unmount()
+
+    wrap(<NotFoundPage />)
+    await waitFor(() => {
+      expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, nofollow')
+    })
+  })
 })
 

@@ -34,6 +34,8 @@ export interface WebsiteSettings {
   corporate_catalogue_url?: string
   default_seo_title: string
   default_seo_description: string
+  social_share_image_url?: string
+  google_site_verification?: string
   navigation_links: { label: string; path: string }[]
   upi_enabled: boolean
   cod_enabled: boolean

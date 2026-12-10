@@ -76,11 +76,23 @@ class WebsiteSettings(models.Model):
         default="Handcrafted to order and dispatched within 2–4 business days in signature protective packaging."
     )
     default_seo_title = models.CharField(
-        max_length=180, default="Mrida Living India | Luxury Gifting & Customised Hampers"
+        max_length=180, default="Mrida Living India | Premium Gift Hampers & Personalized Gifting"
     )
     default_seo_description = models.CharField(
         max_length=320,
-        default="Discover luxury customised gift hampers, wedding & bridesmaid curation, corporate gifting, and artisanal candles from Mrida Living India.",
+        default="Discover thoughtfully curated gift hampers, customized wedding return gifts, corporate gifting in Bengaluru, and artisanal candles from Mrida Living India. Pan-India delivery.",
+    )
+    social_share_image = models.ImageField(
+        upload_to=randomized_upload_path("seo"),
+        validators=[validate_uploaded_image],
+        null=True,
+        blank=True,
+    )
+    google_site_verification = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+        help_text="Google Search Console HTML meta tag verification token (content value only).",
     )
     show_wedding_catalogue = models.BooleanField(default=True)
     show_corporate_catalogue = models.BooleanField(default=True)

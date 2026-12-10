@@ -7,7 +7,7 @@ import { apiRequest, formatINR } from '../services/api'
 import type { GiftPackaging, HamperBoxSize, HamperComponent } from '../types'
 import { useCartStore } from '../stores/cartStore'
 import { useToastStore } from '../components/ToastContainer'
-import { usePageSEO } from '../hooks/useSiteSettings'
+import { buildBreadcrumbJsonLd, usePageSEO } from '../hooks/useSiteSettings'
 
 interface BuilderOptions {
   boxes: HamperBoxSize[]
@@ -38,7 +38,23 @@ const OCCASION_CHOICES = [
 ]
 
 export function HamperBuilderPage() {
-  usePageSEO('Build Your Own Hamper', 'Design a bespoke luxury gift hamper in 7 interactive steps with Mrida Living India.')
+  usePageSEO(
+    'Build Your Own Customized Gift Hamper',
+    'Design a customized gift hamper online with Mrida Living India in Bengaluru. Choose your keepsake box, artisanal candles, gourmet treats, ribbon palette, and personalized gift note.',
+    {
+      canonicalPath: '/build-your-hamper',
+      ogImage: '/images/build-your-own-hamper.webp',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          buildBreadcrumbJsonLd([
+            { name: 'Home', path: '/' },
+            { name: 'Build Your Own Hamper', path: '/build-your-hamper' },
+          ]),
+        ],
+      },
+    }
+  )
   const navigate = useNavigate()
   const addItem = useCartStore((s) => s.addItem)
   const pushToast = useToastStore((s) => s.push)

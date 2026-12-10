@@ -414,12 +414,19 @@ class AdminProductViewSet(viewsets.ModelViewSet):
         log_admin_action(request, "PRODUCT_ARCHIVE_TOGGLED", "Product", product.id, f"Archived={product.is_archived}: {product.title}")
         return Response({"id": product.id, "is_archived": product.is_archived, "is_active": product.is_active})
 
-    @action(detail=True, methods=["delete"], url_path=r"images/(?P<image_id>[0-9]+)")
-    def delete_image(self, request, pk=None, image_id=None):
+    @action(detail=True, methods=["patch", "delete"], url_path=r"images/(?P<image_id>[0-9]+)")
+    def manage_image(self, request, pk=None, image_id=None):
         product = self.get_object()
         img = product.images.filter(pk=image_id).first()
         if not img:
             return Response({"message": "Image not found."}, status=status.HTTP_404_NOT_FOUND)
+        if request.method == "PATCH":
+            alt_text = str(request.data.get("alt_text", "")).strip()[:220]
+            img.alt_text = alt_text or product.title
+            img.save(update_fields=["alt_text"])
+            invalidate_catalogue_cache()
+            log_admin_action(request, "PRODUCT_IMAGE_UPDATED", "Product", product.id, f"Updated alt text on image #{image_id}")
+            return Response(ProductImageSerializer(img, context={"request": request}).data)
         if img.image:
             img.image.delete(save=False)
         img.delete()

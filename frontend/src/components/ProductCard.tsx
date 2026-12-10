@@ -53,7 +53,10 @@ export function ProductCard({ product, onQuickView }: ProductCardProps) {
           <img
             src={resolveMediaUrl(product.primary_image)}
             alt={product.title}
+            width={600}
+            height={540}
             loading="lazy"
+            decoding="async"
             onError={(e) => {
               const target = e.currentTarget
               if (!target.dataset.fallbackApplied) {

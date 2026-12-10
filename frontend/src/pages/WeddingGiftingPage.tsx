@@ -7,7 +7,7 @@ import {
   IndianRupee, Loader2, Package, Sparkles, X,
 } from 'lucide-react'
 import { apiRequest, formatINR } from '../services/api'
-import { usePageSEO, useSiteSettings } from '../hooks/useSiteSettings'
+import { buildBreadcrumbJsonLd, usePageSEO, useSiteSettings } from '../hooks/useSiteSettings'
 import type { Product } from '../types'
 import {
   mergeWeddingCatalogueItems,
@@ -22,8 +22,21 @@ interface CatalogueApiResponse {
 
 export function WeddingGiftingPage() {
   usePageSEO(
-    'Wedding & Occasion Gifting',
-    'Curated wedding hampers, bridesmaid boxes, welcome essentials, Haldi & Mehendi favours, and bespoke bulk gifting across India.'
+    'Wedding Hampers & Wedding Return Gifts Bengaluru',
+    'Curated wedding gift hampers, bridesmaid boxes, guest welcome essentials, Haldi & Mehendi favours, and customized wedding return gifts in Bengaluru with pan-India delivery by Mrida Living India.',
+    {
+      canonicalPath: '/wedding-gifting',
+      ogImage: '/images/catalogues/wedding/the-bridesmaid-box.webp',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          buildBreadcrumbJsonLd([
+            { name: 'Home', path: '/' },
+            { name: 'Wedding Gifting', path: '/wedding-gifting' },
+          ]),
+        ],
+      },
+    }
   )
   const { data: siteData } = useSiteSettings()
   const settings = siteData?.settings

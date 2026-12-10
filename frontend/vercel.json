@@ -1,8 +1,13 @@
 {
+  "cleanUrls": true,
   "rewrites": [
     {
-      "source": "/((?!assets/|images/|favicon\\.svg|robots\\.txt|sitemap\\.xml).*)",
-      "destination": "/index.html"
+      "source": "/sitemap.xml",
+      "destination": "https://maridalivingindia.pythonanywhere.com/sitemap.xml"
+    },
+    {
+      "source": "/((?!assets/|images/|favicon\\.svg|favicon\\.png|favicon-64\\.png|robots\\.txt|sitemap\\.xml|google[a-zA-Z0-9_-]+(?:\\.html)?$|shop/?$|wedding-gifting/?$|corporate-gifting/?$|build-your-hamper/?$|about/?$|contact/?$|faq/?$|category/(?:wedding-hampers|bridesmaid-hampers|corporate-gifting|candle-collections|return-gifts|festive-hampers)/?$|legal/(?:shipping-policy|cancellation-policy|refund-and-return-policy|privacy-policy|terms-and-conditions)/?$).*)",
+      "destination": "/"
     }
   ],
   "headers": [

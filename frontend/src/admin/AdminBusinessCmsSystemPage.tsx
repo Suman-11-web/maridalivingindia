@@ -81,6 +81,7 @@ export function AdminWebsiteSettingsPage() {
   const [form, setForm] = useState<any>({})
   const [weddingPdf, setWeddingPdf] = useState<File | null>(null)
   const [corporatePdf, setCorporatePdf] = useState<File | null>(null)
+  const [socialShareImage, setSocialShareImage] = useState<File | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
@@ -114,18 +115,21 @@ export function AdminWebsiteSettingsPage() {
         'heading_font', 'body_font', 'contact_email', 'contact_phone', 'whatsapp_number',
         'studio_address', 'legal_business_name', 'gst_number', 'tax_enabled', 'tax_rate_percent',
         'show_wedding_catalogue', 'show_corporate_catalogue',
+        'default_seo_title', 'default_seo_description', 'google_site_verification',
       ]
       for (const k of fields) {
         if (form[k] !== undefined && form[k] !== null) fd.append(k, String(form[k]))
       }
       if (weddingPdf) fd.append('wedding_catalogue_pdf', weddingPdf)
       if (corporatePdf) fd.append('corporate_catalogue_pdf', corporatePdf)
+      if (socialShareImage) fd.append('social_share_image', socialShareImage)
       await apiRequest('/admin/settings/website/', { method: 'PATCH', body: fd, isFormData: true })
       setWeddingPdf(null)
       setCorporatePdf(null)
-      setSaved('Website branding, catalogues, colours, and business details saved.')
+      setSocialShareImage(null)
+      setSaved('Website branding, SEO settings, catalogues, colours, and business details saved.')
       await refetch()
-      queryClient.invalidateQueries({ queryKey: ['site-settings'] })
+      queryClient.invalidateQueries({ queryKey: ['website-settings'] })
     } catch (err: any) {
       setErrorMsg(err?.message || 'Could not save website settings.')
     } finally {
@@ -223,6 +227,61 @@ export function AdminWebsiteSettingsPage() {
             <label className="block uppercase text-[#6B645A] pt-1">Upload / Replace Corporate Catalogue PDF (max 20 MB)</label>
             <input type="file" accept="application/pdf,.pdf" onChange={(e) => setCorporatePdf(e.target.files?.[0] || null)} className="w-full" />
             {corporatePdf && <p className="text-[11px] text-[#39451F]">Selected: {corporatePdf.name}</p>}
+          </div>
+        </div>
+        <div className="space-y-4 pt-4 border-t border-[#EDE2D2]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-serif-luxury text-xl text-[#252E17]">SEO &amp; Google Search Console</h2>
+              <p className="text-[11px] text-[#6B645A]">Control homepage search metadata, social preview image, and Google Search Console HTML meta tag verification.</p>
+            </div>
+            <div className="flex items-center gap-3 text-[11px]">
+              <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#39451F] underline"><ExternalLink className="w-3 h-3" /> sitemap.xml</a>
+              <a href="/robots.txt" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#39451F] underline"><ExternalLink className="w-3 h-3" /> robots.txt</a>
+            </div>
+          </div>
+          <div>
+            <label className="block uppercase text-[#6B645A] mb-1">Homepage SEO Title (recommended 50–65 chars)</label>
+            <input
+              value={form.default_seo_title || ''}
+              onChange={(e) => setForm({ ...form, default_seo_title: e.target.value })}
+              placeholder="Mrida Living India | Premium Gift Hampers & Customized Corporate Gifting in Bengaluru"
+              className="w-full border border-[#EDE2D2] px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="block uppercase text-[#6B645A] mb-1">Homepage Meta Description (recommended 120–160 chars)</label>
+            <textarea
+              rows={2}
+              value={form.default_seo_description || ''}
+              onChange={(e) => setForm({ ...form, default_seo_description: e.target.value })}
+              placeholder="Discover luxury gift hampers, customized corporate gifting, wedding return gifts, and Build Your Own Hamper in Bengaluru with pan-India delivery."
+              className="w-full border border-[#EDE2D2] px-3 py-2"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block uppercase text-[#6B645A] mb-1">Google Search Console Verification Token</label>
+              <input
+                value={form.google_site_verification || ''}
+                onChange={(e) => setForm({ ...form, google_site_verification: e.target.value })}
+                placeholder="Paste content value from Google meta tag"
+                className="w-full border border-[#EDE2D2] px-3 py-2 font-mono"
+              />
+              <p className="text-[10px] text-[#6B645A] mt-1">Only paste the token string (not the full meta tag). Leave blank to use the build/environment token.</p>
+            </div>
+            <div>
+              <label className="block uppercase text-[#6B645A] mb-1">Social Sharing Preview Image (Open Graph / Twitter)</label>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => setSocialShareImage(e.target.files?.[0] || null)}
+                className="w-full"
+              />
+              {form.social_share_image_url && (
+                <p className="text-[10px] text-[#39451F] mt-1">Active: {form.social_share_image_url}</p>
+              )}
+            </div>
           </div>
         </div>
         <button type="submit" disabled={saving} className="btn-olive px-6 py-2.5 text-xs uppercase tracking-widest inline-flex items-center gap-1.5 disabled:opacity-50">

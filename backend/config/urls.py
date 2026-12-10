@@ -41,6 +41,7 @@ from apps.cms.views import (
     PublicContentPageDetailView,
     PublicWebsiteSettingsView,
 )
+from apps.cms.sitemap import PublicSitemapXMLView
 from apps.coupons.views import AdminCouponViewSet, PublicCouponValidateView
 from apps.customers.views import AdminCustomerViewSet
 from apps.enquiries.views import (
@@ -144,6 +145,7 @@ api_v1_patterns = [
     path("packaging/", PublicPackagingListView.as_view(), name="public-packaging-list"),
     path("banners/", PublicBannerListView.as_view(), name="public-banner-list"),
     path("website-settings/", PublicWebsiteSettingsView.as_view(), name="public-website-settings"),
+    path("sitemap.xml", PublicSitemapXMLView.as_view(), name="api-sitemap-xml"),
     path("catalogues/<str:segment>/", PublicCataloguePDFView.as_view(), name="public-catalogue-pdf"),
     path("pages/<slug:slug>/", PublicContentPageDetailView.as_view(), name="public-content-page"),
     path("shipping/check/", PublicShippingCheckView.as_view(), name="public-shipping-check"),
@@ -193,6 +195,7 @@ from django.views.static import serve
 
 urlpatterns = [
     path("django-admin/", admin.site.urls),
+    path("sitemap.xml", PublicSitemapXMLView.as_view(), name="public-sitemap-xml"),
     path("api/v1/", include(api_v1_patterns)),
     # Public uploaded media (product photography, banners, QR images).
     # Private uploads (payment screenshots, shipping labels) live in PRIVATE_MEDIA_ROOT and are NEVER mounted here.

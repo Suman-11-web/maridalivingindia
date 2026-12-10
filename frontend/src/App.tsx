@@ -111,6 +111,8 @@ export function App() {
                       { key: 'slug', label: 'Slug', required: true },
                       { key: 'subtitle', label: 'Subtitle' },
                       { key: 'description', label: 'Description', type: 'textarea' },
+                      { key: 'seo_title', label: 'SEO Title (Optional — auto-defaults to category name)' },
+                      { key: 'seo_description', label: 'SEO Meta Description (Optional)', type: 'textarea' },
                       { key: 'is_active', label: 'Active on Storefront', type: 'checkbox' },
                     ]}
                   />

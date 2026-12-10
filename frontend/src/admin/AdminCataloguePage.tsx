@@ -6,6 +6,7 @@ import {
   Plus, Sparkles, Star, Trash2, Upload, X,
 } from 'lucide-react'
 import { apiRequest, formatINR, getApiBase, resolveMediaUrl } from '../services/api'
+import { SITE_URL } from '../hooks/useSiteSettings'
 
 interface ProductFormState {
   id?: number
@@ -30,6 +31,8 @@ interface ProductFormState {
   is_featured: boolean
   is_bestseller: boolean
   is_seasonal: boolean
+  seo_title: string
+  seo_description: string
 }
 
 const EMPTY_FORM: ProductFormState = {
@@ -54,6 +57,8 @@ const EMPTY_FORM: ProductFormState = {
   is_featured: false,
   is_bestseller: false,
   is_seasonal: false,
+  seo_title: '',
+  seo_description: '',
 }
 
 export function AdminProductsPage() {
@@ -206,6 +211,8 @@ export function AdminProductsPage() {
         is_featured: Boolean(detail.is_featured),
         is_bestseller: Boolean(detail.is_bestseller),
         is_seasonal: Boolean(detail.is_seasonal),
+        seo_title: detail.seo_title || '',
+        seo_description: detail.seo_description || '',
       })
       setModalMode(mode)
     } catch (err: any) {
@@ -379,6 +386,29 @@ export function AdminProductsPage() {
     setEditingProduct(refreshed)
     invalidateCatalogueCaches()
     notify('Removed product image.')
+  }
+
+  const updateImageAltText = async (imgId: number, altText: string) => {
+    if (!editingProduct?.id) return
+    try {
+      await apiRequest(`/admin/products/${editingProduct.id}/images/${imgId}/`, {
+        method: 'PATCH',
+        body: JSON.stringify({ alt_text: altText }),
+      })
+      setEditingProduct((prev: any) =>
+        prev
+          ? {
+              ...prev,
+              images: (prev.images || []).map((im: any) =>
+                im.id === imgId ? { ...im, alt_text: altText } : im
+              ),
+            }
+          : prev
+      )
+      notify('Updated image alt text.')
+    } catch (err: any) {
+      notify(err.message || 'Could not update alt text.', 'err')
+    }
   }
 
   const togglePublish = async (id: number) => {
@@ -846,6 +876,41 @@ export function AdminProductsPage() {
                   <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={form.is_seasonal} onChange={(e) => setForm({ ...form, is_seasonal: e.target.checked })} className="accent-[#39451F]" /> Seasonal Collection</label>
                 </fieldset>
 
+                {/* SEO & Search Metadata */}
+                <fieldset className="bg-white border border-[#EDE2D2] p-5 rounded-lg space-y-3">
+                  <legend className="px-2 font-semibold uppercase tracking-widest text-[#39451F]">SEO &amp; Search Metadata (Optional)</legend>
+                  <p className="text-[11px] text-[#6B645A]">Leave blank to auto-generate clean search titles and descriptions from your product name and summary.</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="product-seo-title" className="block font-medium text-[#252E17] mb-1">SEO Title</label>
+                      <input
+                        id="product-seo-title"
+                        value={form.seo_title}
+                        onChange={(e) => setForm({ ...form, seo_title: e.target.value })}
+                        placeholder={form.title ? `${form.title} | Mrida Living India` : 'Auto-defaults to product title'}
+                        className="w-full border border-[#EDE2D2] px-3 py-2 rounded-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-[#252E17] mb-1">Canonical URL Preview</label>
+                      <p className="border border-[#EDE2D2] bg-[#FAF6ED] px-3 py-2 rounded-xs font-mono text-[11px] text-[#6B645A] truncate">
+                        {SITE_URL}/product/{form.slug || 'product-slug'}
+                      </p>
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="product-seo-description" className="block font-medium text-[#252E17] mb-1">SEO Meta Description</label>
+                    <textarea
+                      id="product-seo-description"
+                      rows={2}
+                      value={form.seo_description}
+                      onChange={(e) => setForm({ ...form, seo_description: e.target.value })}
+                      placeholder="Concise search snippet (120–160 characters) describing this hamper..."
+                      className="w-full border border-[#EDE2D2] px-3 py-2 rounded-xs"
+                    />
+                  </div>
+                </fieldset>
+
                 {/* Product Photography Upload (1 Mandatory Primary + Optional Additional Images on Creation) */}
                 {modalMode === 'create' && (
                   <fieldset className="bg-white border border-[#EDE2D2] p-5 rounded-lg space-y-5">
@@ -973,18 +1038,33 @@ export function AdminProductsPage() {
                             }}
                             className="w-full aspect-square object-cover"
                           />
-                          <div className="p-2 flex items-center justify-between bg-white border-t border-[#EDE2D2]">
-                            <button
-                              type="button"
-                              onClick={() => setPrimaryImage(img.id)}
-                              className={`inline-flex items-center gap-1 text-[10px] font-medium ${img.is_featured ? 'text-[#39451F]' : 'text-[#929D79] hover:text-[#252E17]'}`}
-                            >
-                              <Star className={`w-3.5 h-3.5 ${img.is_featured ? 'fill-[#C6A46B] text-[#C6A46B]' : ''}`} />
-                              {img.is_featured ? 'Primary' : 'Set Primary'}
-                            </button>
-                            <button type="button" onClick={() => deleteImage(img.id)} className="text-red-600 hover:text-red-800" title="Remove image">
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                          <div className="p-2 space-y-1.5 bg-white border-t border-[#EDE2D2]">
+                            <input
+                              type="text"
+                              defaultValue={img.alt_text || ''}
+                              placeholder="Image alt text for SEO"
+                              onBlur={(e) => {
+                                const nextVal = e.target.value.trim()
+                                if (nextVal !== (img.alt_text || '').trim()) {
+                                  updateImageAltText(img.id, nextVal)
+                                }
+                              }}
+                              className="w-full border border-[#EDE2D2] px-2 py-1 text-[10px] rounded-xs"
+                              aria-label={`Alt text for image ${img.id}`}
+                            />
+                            <div className="flex items-center justify-between">
+                              <button
+                                type="button"
+                                onClick={() => setPrimaryImage(img.id)}
+                                className={`inline-flex items-center gap-1 text-[10px] font-medium ${img.is_featured ? 'text-[#39451F]' : 'text-[#929D79] hover:text-[#252E17]'}`}
+                              >
+                                <Star className={`w-3.5 h-3.5 ${img.is_featured ? 'fill-[#C6A46B] text-[#C6A46B]' : ''}`} />
+                                {img.is_featured ? 'Primary' : 'Set Primary'}
+                              </button>
+                              <button type="button" onClick={() => deleteImage(img.id)} className="text-red-600 hover:text-red-800" title="Remove image">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
                         </div>
                       ))}

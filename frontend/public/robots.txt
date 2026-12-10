@@ -1,4 +1,13 @@
 User-agent: *
 Allow: /
+Allow: /assets/
+Allow: /images/
 Disallow: /admin
 Disallow: /admin/
+Disallow: /cart
+Disallow: /checkout
+Disallow: /order/
+Disallow: /track-order
+Disallow: /api/
+
+Sitemap: https://maridalivingindia.vercel.app/sitemap.xml

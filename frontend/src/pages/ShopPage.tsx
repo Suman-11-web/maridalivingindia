@@ -7,11 +7,35 @@ import { apiRequest } from '../services/api'
 import type { Category, Occasion, Product } from '../types'
 import { ProductCard } from '../components/ProductCard'
 import { useWishlistStore } from '../stores/wishlistStore'
-import { usePageSEO } from '../hooks/useSiteSettings'
+import { buildBreadcrumbJsonLd, SITE_URL, usePageSEO } from '../hooks/useSiteSettings'
 
 export function ShopPage() {
-  usePageSEO('Shop Luxury Hampers & Gifts', 'Browse Mrida Living India curated hampers, wedding gifts, corporate boxes, and artisanal soy candles.')
   const [params, setParams] = useSearchParams()
+  const isWishlistView = params.get('wishlist') === 'true'
+  usePageSEO(
+    isWishlistView ? 'Your Wishlist' : 'Shop Luxury Gift Hampers & Personalized Gifts',
+    'Shop customized gift hampers, wedding return gifts, corporate gifting boxes, festive gift hampers, and artisanal soy candles by Mrida Living India in Bengaluru with pan-India delivery.',
+    {
+      noIndex: isWishlistView,
+      canonicalPath: '/shop',
+      jsonLd: isWishlistView
+        ? null
+        : {
+            '@context': 'https://schema.org',
+            '@graph': [
+              {
+                '@type': 'CollectionPage',
+                name: 'Shop Luxury Gift Hampers & Personalized Gifts',
+                url: `${SITE_URL}/shop`,
+              },
+              buildBreadcrumbJsonLd([
+                { name: 'Home', path: '/' },
+                { name: 'Shop', path: '/shop' },
+              ]),
+            ],
+          },
+    }
+  )
   const [searchInput, setSearchInput] = useState(params.get('search') || '')
   const [minPrice, setMinPrice] = useState(params.get('min_price') || '')
   const [maxPrice, setMaxPrice] = useState(params.get('max_price') || '')

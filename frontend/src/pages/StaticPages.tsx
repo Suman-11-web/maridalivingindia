@@ -16,7 +16,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { apiRequest } from '../services/api'
-import { usePageSEO, useSiteSettings } from '../hooks/useSiteSettings'
+import { buildBreadcrumbJsonLd, SITE_URL, usePageSEO, useSiteSettings } from '../hooks/useSiteSettings'
 
 interface ContentSection {
   heading: string
@@ -163,8 +163,41 @@ export function ContentPageView({ forcedSlug }: { forcedSlug?: string }) {
   })
 
   const page = cmsPage || FALLBACK_PAGES[slug] || null
+  const pagePath = forcedSlug ? `/${forcedSlug}` : `/legal/${slug}`
+  const faqSchema = slug === 'faq' && page?.sections?.length
+    ? {
+        '@type': 'FAQPage',
+        mainEntity: page.sections.map((sec) => ({
+          '@type': 'Question',
+          name: sec.heading,
+          acceptedAnswer: { '@type': 'Answer', text: sec.body },
+        })),
+      }
+    : null
 
-  usePageSEO(page?.seo_title || page?.title, page?.seo_description || page?.subtitle)
+  usePageSEO(
+    !page && !isLoading ? 'Page Not Found' : page?.seo_title || page?.title,
+    page?.seo_description ||
+      page?.subtitle ||
+      (page ? `${page.title} — Mrida Living India, luxury gift hampers studio in Bengaluru, Karnataka, India.` : undefined),
+    {
+      noIndex: Boolean(!page && !isLoading),
+      canonicalPath: pagePath,
+      ogImage: slug === 'about' ? '/images/build-your-own-hamper.webp' : undefined,
+      jsonLd: page
+        ? {
+            '@context': 'https://schema.org',
+            '@graph': [
+              ...(faqSchema ? [faqSchema] : []),
+              buildBreadcrumbJsonLd([
+                { name: 'Home', path: '/' },
+                { name: page.title, path: pagePath },
+              ]),
+            ],
+          }
+        : null,
+    }
+  )
 
   if (isLoading && !FALLBACK_PAGES[slug]) {
     return (
@@ -317,7 +350,27 @@ export function ContentPageView({ forcedSlug }: { forcedSlug?: string }) {
 }
 
 export function ContactPage() {
-  usePageSEO('Contact Us')
+  usePageSEO(
+    'Contact Mrida Living India | Gift Hampers Studio Bengaluru',
+    'Contact Mrida Living India in Bengaluru, Karnataka for customized gift hampers, corporate gifting quotes, wedding return gifts, and pan-India delivery enquiries. Call or WhatsApp +91 63607 46618.',
+    {
+      canonicalPath: '/contact',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'ContactPage',
+            name: 'Contact Mrida Living India',
+            url: `${SITE_URL}/contact`,
+          },
+          buildBreadcrumbJsonLd([
+            { name: 'Home', path: '/' },
+            { name: 'Contact Us', path: '/contact' },
+          ]),
+        ],
+      },
+    }
+  )
   const { data: siteData } = useSiteSettings()
   const s = siteData?.settings
   const [form, setForm] = useState({ full_name: '', email: '', phone: '', subject: '', message: '' })
@@ -563,7 +616,11 @@ export function ContactPage() {
 }
 
 export function NotFoundPage() {
-  usePageSEO('Page Not Found')
+  usePageSEO(
+    'Page Not Found',
+    'The page you are looking for could not be found on Mrida Living India.',
+    { noIndex: true }
+  )
   return (
     <div className="luxury-container py-24 text-center">
       <p className="text-xs tracking-[0.26em] uppercase text-[#C6A46B]">404</p>

@@ -20,7 +20,7 @@ import type { Product } from '../types'
 import { useCartStore } from '../stores/cartStore'
 import { useWishlistStore } from '../stores/wishlistStore'
 import { ProductCard } from '../components/ProductCard'
-import { usePageSEO, useSiteSettings } from '../hooks/useSiteSettings'
+import { buildBreadcrumbJsonLd, SITE_URL, toAbsoluteUrl, usePageSEO, useSiteSettings } from '../hooks/useSiteSettings'
 
 export function ProductDetailPage() {
   const { slug = '' } = useParams()
@@ -36,32 +36,65 @@ export function ProductDetailPage() {
     enabled: Boolean(slug),
   })
 
+  const productJsonLd = useMemo(() => {
+    if (!product) return null
+    const productUrl = `${SITE_URL}/product/${product.slug}`
+    const imageUrls = product.images?.length
+      ? product.images.map((im) => toAbsoluteUrl(resolveMediaUrl(im.url)))
+      : [toAbsoluteUrl(resolveMediaUrl(product.primary_image))]
+    const isQuote = Boolean(product.is_quotation_only || !product.effective_price)
+    const offer: Record<string, any> = {
+      '@type': 'Offer',
+      url: productUrl,
+      priceCurrency: 'INR',
+      availability:
+        product.stock_quantity > 0 || isQuote
+          ? 'https://schema.org/InStock'
+          : 'https://schema.org/OutOfStock',
+      itemCondition: 'https://schema.org/NewCondition',
+      seller: { '@type': 'Organization', name: 'Mrida Living India' },
+    }
+    if (!isQuote && product.effective_price) {
+      offer.price = String(product.effective_price)
+    }
+    const productSchema: Record<string, any> = {
+      '@type': 'Product',
+      name: product.title,
+      description: (product.seo_description || product.short_description || product.description || '').slice(0, 500),
+      sku: product.sku,
+      category: product.category_name,
+      image: imageUrls,
+      url: productUrl,
+      brand: { '@type': 'Brand', name: 'Mrida Living India' },
+      offers: offer,
+    }
+    return {
+      '@context': 'https://schema.org',
+      '@graph': [
+        productSchema,
+        buildBreadcrumbJsonLd([
+          { name: 'Home', path: '/' },
+          { name: product.category_name || 'Shop', path: product.category_slug ? `/category/${product.category_slug}` : '/shop' },
+          { name: product.title, path: `/product/${product.slug}` },
+        ]),
+      ],
+    }
+  }, [product])
+
   usePageSEO(
-    product?.seo_title || product?.title,
-    product?.seo_description || product?.short_description,
-    product
-      ? {
-          ogImage: resolveMediaUrl(product.primary_image),
-          jsonLd: {
-            '@context': 'https://schema.org',
-            '@type': 'Product',
-            name: product.title,
-            description: product.short_description || product.description,
-            sku: product.sku,
-            image: resolveMediaUrl(product.primary_image),
-            brand: { '@type': 'Brand', name: 'Mrida Living India' },
-            offers: {
-              '@type': 'Offer',
-              priceCurrency: 'INR',
-              price: product.effective_price,
-              availability:
-                product.stock_quantity > 0
-                  ? 'https://schema.org/InStock'
-                  : 'https://schema.org/OutOfStock',
-            },
-          },
-        }
-      : undefined
+    error || (!isLoading && !product)
+      ? 'Product Not Found'
+      : product?.seo_title || product?.title,
+    product?.seo_description ||
+      product?.short_description ||
+      (product ? `${product.title} — curated luxury gift hamper by Mrida Living India in Bengaluru with pan-India delivery.` : undefined),
+    {
+      noIndex: Boolean(error || (!isLoading && !product)),
+      ogType: product ? 'product' : 'website',
+      canonicalPath: product ? `/product/${product.slug}` : undefined,
+      ogImage: product ? resolveMediaUrl(product.primary_image) : undefined,
+      jsonLd: productJsonLd,
+    }
   )
 
   const [selectedImageIdx, setSelectedImageIdx] = useState(0)
@@ -186,7 +219,11 @@ export function ProductDetailPage() {
               <motion.img
                 key={images[selectedImageIdx]?.url}
                 src={images[selectedImageIdx]?.url}
-                alt={images[selectedImageIdx]?.alt_text || product.title}
+                alt={images[selectedImageIdx]?.alt_text || `${product.title} — Mrida Living India`}
+                width={800}
+                height={600}
+                fetchPriority="high"
+                decoding="async"
                 initial={{ opacity: 0, scale: 1.03 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0 }}
@@ -214,7 +251,7 @@ export function ProductDetailPage() {
                       : 'border-[#E8DFCE] opacity-75 hover:opacity-100'
                   }`}
                 >
-                  <img src={img.url} alt={img.alt_text} className="w-full h-full object-cover" />
+                  <img src={img.url} alt={img.alt_text || product.title} width={80} height={80} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                 </motion.button>
               ))}
             </div>

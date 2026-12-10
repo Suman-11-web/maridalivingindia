@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { apiRequest } from '../services/api'
 import type { Category, Product } from '../types'
 import { ProductCard } from '../components/ProductCard'
-import { usePageSEO } from '../hooks/useSiteSettings'
+import { buildBreadcrumbJsonLd, SITE_URL, usePageSEO } from '../hooks/useSiteSettings'
 
 export function CategoryPage() {
   const { slug = '' } = useParams()
@@ -33,8 +33,37 @@ export function CategoryPage() {
   })
 
   usePageSEO(
-    categoryError ? 'Collection Not Found' : category?.seo_title || category?.name || 'Collection',
-    category?.seo_description || category?.description
+    categoryError
+      ? 'Collection Not Found'
+      : category?.seo_title || (category?.name ? `${category.name} | Luxury Gift Hampers Bengaluru` : 'Curated Gift Hampers'),
+    category?.seo_description ||
+      category?.description ||
+      (category?.name
+        ? `Explore ${category.name} by Mrida Living India. Handcrafted luxury gift hampers curated in Bengaluru with pan-India delivery.`
+        : 'Explore curated luxury gift hampers by Mrida Living India in Bengaluru with pan-India delivery.'),
+    {
+      noIndex: categoryError,
+      canonicalPath: slug ? `/category/${slug}` : undefined,
+      ogImage: category?.banner_url || undefined,
+      jsonLd: category
+        ? {
+            '@context': 'https://schema.org',
+            '@graph': [
+              {
+                '@type': 'CollectionPage',
+                name: category.name,
+                description: category.seo_description || category.description,
+                url: `${SITE_URL}/category/${category.slug}`,
+              },
+              buildBreadcrumbJsonLd([
+                { name: 'Home', path: '/' },
+                { name: 'Shop', path: '/shop' },
+                { name: category.name, path: `/category/${category.slug}` },
+              ]),
+            ],
+          }
+        : null,
+    }
   )
 
   if (categoryError) {

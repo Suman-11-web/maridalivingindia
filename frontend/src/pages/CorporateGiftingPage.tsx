@@ -6,7 +6,7 @@ import {
   Gift, IndianRupee, Loader2, Package, Sparkles, Users, X,
 } from 'lucide-react'
 import { apiRequest, formatINR } from '../services/api'
-import { usePageSEO, useSiteSettings } from '../hooks/useSiteSettings'
+import { buildBreadcrumbJsonLd, SITE_URL, usePageSEO, useSiteSettings } from '../hooks/useSiteSettings'
 import type { Product } from '../types'
 import {
   CORPORATE_ADDONS,
@@ -22,8 +22,28 @@ interface CatalogueApiResponse {
 
 export function CorporateGiftingPage() {
   usePageSEO(
-    'Corporate & Bulk Gifting',
-    'Bespoke corporate gifting hampers, employee onboarding kits, client appreciation boxes, and custom branding across India by Mrida Living.'
+    'Corporate Gifting Bengaluru & Customized Corporate Gifts India',
+    'Luxury corporate gifting in Bengaluru and across India by Mrida Living India. Custom-branded employee onboarding kits, client appreciation hampers, and bulk festive corporate gift boxes.',
+    {
+      canonicalPath: '/corporate-gifting',
+      ogImage: '/images/catalogues/corporate/corporate-collection-hero.webp',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'Service',
+            name: 'Corporate Gifting & Customized Corporate Gift Hampers',
+            provider: { '@id': `${SITE_URL}/#organization` },
+            areaServed: ['Bengaluru', 'Karnataka', 'India'],
+            serviceType: 'Corporate Gifting Solutions',
+          },
+          buildBreadcrumbJsonLd([
+            { name: 'Home', path: '/' },
+            { name: 'Corporate Gifting', path: '/corporate-gifting' },
+          ]),
+        ],
+      },
+    }
   )
   const { data: siteData } = useSiteSettings()
   const settings = siteData?.settings

@@ -1,7 +1,9 @@
+import os
 from pathlib import Path
+from xml.sax.saxutils import escape as xml_escape
 from django.conf import settings
 from django.core.cache import cache
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from rest_framework import generics, serializers, viewsets
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny
@@ -95,6 +97,7 @@ class PublicWebsiteSettingsSerializer(serializers.ModelSerializer):
     """Exposes ONLY explicitly approved public settings — never internal secrets or private business fields."""
     logo_url = serializers.SerializerMethodField()
     favicon_url = serializers.SerializerMethodField()
+    social_share_image_url = serializers.SerializerMethodField()
     upi_enabled = serializers.SerializerMethodField()
     cod_enabled = serializers.SerializerMethodField()
     wedding_catalogue_url = serializers.SerializerMethodField()
@@ -105,6 +108,7 @@ class PublicWebsiteSettingsSerializer(serializers.ModelSerializer):
         fields = [
             "brand_name", "tagline", "announcement_bar_text", "announcement_bar_enabled",
             "maintenance_mode", "maintenance_message", "logo_url", "favicon_url",
+            "social_share_image_url", "google_site_verification",
             "color_primary_olive", "color_deep_forest", "color_champagne_gold",
             "color_warm_ivory", "color_soft_beige", "color_muted_sage", "color_dark_text",
             "heading_font", "body_font", "contact_email", "contact_phone", "whatsapp_number",
@@ -126,6 +130,12 @@ class PublicWebsiteSettingsSerializer(serializers.ModelSerializer):
         if obj.favicon:
             req = self.context.get("request")
             return req.build_absolute_uri(obj.favicon.url) if req else obj.favicon.url
+        return ""
+
+    def get_social_share_image_url(self, obj):
+        if obj.social_share_image:
+            req = self.context.get("request")
+            return req.build_absolute_uri(obj.social_share_image.url) if req else obj.social_share_image.url
         return ""
 
     def get_wedding_catalogue_url(self, obj):
@@ -154,10 +164,17 @@ class AdminWebsiteSettingsSerializer(serializers.ModelSerializer):
     corporate_catalogue_status = serializers.SerializerMethodField()
     wedding_catalogue_url = serializers.SerializerMethodField()
     corporate_catalogue_url = serializers.SerializerMethodField()
+    social_share_image_url = serializers.SerializerMethodField()
 
     class Meta:
         model = WebsiteSettings
         fields = "__all__"
+
+    def get_social_share_image_url(self, obj):
+        if obj.social_share_image:
+            req = self.context.get("request")
+            return req.build_absolute_uri(obj.social_share_image.url) if req else obj.social_share_image.url
+        return ""
 
     def get_wedding_catalogue_status(self, obj):
         return _resolve_catalogue_pdf_status(obj, "wedding")
