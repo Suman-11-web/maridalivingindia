@@ -48,3 +48,5 @@ cd frontend && npm run typecheck && npm run build
 ```
 
 See `docs/DEPLOYMENT.md` for complete **PythonAnywhere** (free-tier compatible, zero Redis/Celery/Docker) and **Vercel** deployment instructions, and `docs/CLIENT_HANDOVER.md` for required client credentials, UPI QR setup, and visual asset replacement.
+
+For a single Ubuntu server deployment, see [`DEPLOYMENT.md`](DEPLOYMENT.md) for the complete **AWS EC2**, PostgreSQL, Nginx, Gunicorn, TLS, backup, update, and monitoring guide.
