@@ -218,6 +218,7 @@ REST_FRAMEWORK = {
         "checkout": "20/minute",
         "payment_submit": "15/minute",
         "enquiry": "15/minute",
+        "feedback": "8/hour",
         "email_test": "5/minute",
         "email_retry": "15/minute",
     },

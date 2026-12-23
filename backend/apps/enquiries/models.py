@@ -115,3 +115,28 @@ class ContactEnquiry(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class CustomerFeedback(models.Model):
+    CATEGORY_CHOICES = [
+        ("PRODUCT", "Product"),
+        ("WEBSITE", "Website"),
+        ("DELIVERY", "Delivery"),
+        ("CUSTOMER_SERVICE", "Customer Service"),
+        ("OTHER", "Other"),
+    ]
+
+    customer_name = models.CharField(max_length=120)
+    phone = models.CharField(max_length=25, blank=True, default="")
+    rating = models.PositiveSmallIntegerField(db_index=True)
+    category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default="PRODUCT", db_index=True)
+    message = models.TextField()
+    submission_hash = models.CharField(max_length=64, db_index=True, blank=True, default="")
+    ip_hash = models.CharField(max_length=64, db_index=True, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.customer_name} — {self.rating}★ ({self.get_category_display()})"

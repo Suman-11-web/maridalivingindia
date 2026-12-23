@@ -49,9 +49,11 @@ from apps.enquiries.views import (
     AdminBulkEnquiryListView,
     AdminContactEnquiryViewSet,
     AdminCorporateEnquiryViewSet,
+    AdminCustomerFeedbackViewSet,
     AdminWeddingEnquiryViewSet,
     PublicContactCreateView,
     PublicCorporateEnquiryCreateView,
+    PublicCustomerFeedbackCreateView,
     PublicWeddingEnquiryCreateView,
 )
 from apps.hampers.views import (
@@ -109,6 +111,7 @@ admin_router.register("shipping/pincodes", AdminPincodeRuleViewSet, basename="ad
 admin_router.register("enquiries/corporate", AdminCorporateEnquiryViewSet, basename="admin-corporate-enquiries")
 admin_router.register("enquiries/wedding", AdminWeddingEnquiryViewSet, basename="admin-wedding-enquiries")
 admin_router.register("enquiries/contact", AdminContactEnquiryViewSet, basename="admin-contact-enquiries")
+admin_router.register("feedback", AdminCustomerFeedbackViewSet, basename="admin-feedback")
 admin_router.register("banners", AdminBannerViewSet, basename="admin-banners")
 admin_router.register("sections", AdminHomepageSectionViewSet, basename="admin-sections")
 admin_router.register("pages", AdminContentPageViewSet, basename="admin-pages")
@@ -161,6 +164,7 @@ api_v1_patterns = [
     path("enquiries/corporate/", PublicCorporateEnquiryCreateView.as_view(), name="public-corporate-enquiry"),
     path("enquiries/wedding/", PublicWeddingEnquiryCreateView.as_view(), name="public-wedding-enquiry"),
     path("contact/", PublicContactCreateView.as_view(), name="public-contact"),
+    path("feedback/", PublicCustomerFeedbackCreateView.as_view(), name="public-feedback"),
 
     path("admin/auth/csrf/", AdminCSRFTokenView.as_view(), name="admin-auth-csrf"),
     path("admin/auth/login/", AdminLoginView.as_view(), name="admin-auth-login"),

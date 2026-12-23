@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity, BarChart3, Box, Briefcase, CreditCard, FileText, Gift,
-  Heart, Image, Layers, LayoutDashboard, LogOut, Mail, Menu, Moon, Package,
+  Heart, Image, Layers, LayoutDashboard, LogOut, Mail, Menu, MessageSquareHeart, Moon, Package,
   Palette, Settings, Shield, ShoppingBag, Sun, Tag, Truck, Users, X,
 } from 'lucide-react'
 import { apiRequest } from '../services/api'
@@ -48,6 +48,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { label: 'Corporate Enquiries', to: '/admin/enquiries/corporate', icon: Briefcase, capability: 'can_manage_orders' },
       { label: 'Wedding Enquiries', to: '/admin/enquiries/wedding', icon: Heart, capability: 'can_manage_orders' },
       { label: 'Contact Inbox', to: '/admin/enquiries/contact', icon: Mail, capability: 'can_manage_orders' },
+      { label: 'Customer Feedback', to: '/admin/feedback', icon: MessageSquareHeart, capability: 'can_manage_orders' },
       { label: 'Shipping & Pincodes', to: '/admin/shipping', icon: Truck, capability: 'can_manage_orders' },
       { label: 'Reports', to: '/admin/reports', icon: BarChart3, capability: 'can_view_reports' },
     ],

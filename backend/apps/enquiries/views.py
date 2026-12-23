@@ -1,10 +1,13 @@
 import csv
+import hashlib
 import re
+from datetime import timedelta
 from decimal import Decimal
-from django.db.models import Q
+from django.db.models import Avg, Count, Q
 from django.http import HttpResponse
 from django.utils import timezone
-from rest_framework import generics, serializers, viewsets
+from django.utils.html import strip_tags
+from rest_framework import generics, mixins, serializers, status, viewsets
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -12,7 +15,7 @@ from rest_framework.views import APIView
 from apps.accounts.permissions import capability_permission
 from apps.audit.models import log_admin_action
 from apps.core_utils import sanitize_csv_cell
-from apps.enquiries.models import ContactEnquiry, CorporateEnquiry, WeddingEnquiry
+from apps.enquiries.models import ContactEnquiry, CorporateEnquiry, CustomerFeedback, WeddingEnquiry
 
 
 def _validate_phone(value: str) -> str:
@@ -457,3 +460,191 @@ class AdminBulkEnquiryExportCSVView(APIView):
                 sanitize_csv_cell(r["created_at"]),
             ])
         return response
+
+
+def _sanitize_feedback_text(value: str, *, preserve_newlines: bool = False) -> str:
+    cleaned = strip_tags(value or "")
+    if preserve_newlines:
+        cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", cleaned)
+        cleaned = re.sub(r"\r\n?", "\n", cleaned)
+        cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    else:
+        cleaned = re.sub(r"[\x00-\x1f\x7f]", " ", cleaned)
+        cleaned = re.sub(r"\s+", " ", cleaned)
+    return cleaned.strip()
+
+
+def _client_ip_hash(request) -> str:
+    forwarded = (request.META.get("HTTP_X_FORWARDED_FOR") or "").split(",")[0].strip()
+    raw_ip = forwarded or (request.META.get("REMOTE_ADDR") or "unknown")
+    return hashlib.sha256(f"mrida-feedback:{raw_ip}".encode("utf-8")).hexdigest()
+
+
+class PublicCustomerFeedbackSerializer(serializers.ModelSerializer):
+    # Honeypot field to trap automated spam bots; must always remain empty
+    website = serializers.CharField(required=False, allow_blank=True, write_only=True)
+    category_label = serializers.CharField(source="get_category_display", read_only=True)
+
+    class Meta:
+        model = CustomerFeedback
+        fields = ["id", "customer_name", "phone", "rating", "category", "category_label", "message", "website", "created_at"]
+        read_only_fields = ["id", "category_label", "created_at"]
+
+    def validate_website(self, value):
+        if (value or "").strip():
+            raise serializers.ValidationError("Invalid submission detected.")
+        return ""
+
+    def validate_customer_name(self, value):
+        cleaned = _sanitize_feedback_text(value)
+        if len(cleaned) < 2:
+            raise serializers.ValidationError("Please enter your name (at least 2 characters).")
+        if len(cleaned) > 120:
+            raise serializers.ValidationError("Name must be 120 characters or fewer.")
+        return cleaned
+
+    def validate_phone(self, value):
+        cleaned = _sanitize_feedback_text(value)
+        if not cleaned:
+            return ""
+        return _validate_phone(cleaned)
+
+    def validate_rating(self, value):
+        if value is None or not isinstance(value, int) or value < 1 or value > 5:
+            raise serializers.ValidationError("Please select an overall rating between 1 and 5 stars.")
+        return value
+
+    def validate_message(self, value):
+        cleaned = _sanitize_feedback_text(value, preserve_newlines=True)
+        if len(cleaned) < 10:
+            raise serializers.ValidationError("Please share at least 10 characters of feedback.")
+        if len(cleaned) > 2000:
+            raise serializers.ValidationError("Feedback message must be 2,000 characters or fewer.")
+        return cleaned
+
+    def create(self, validated_data):
+        validated_data.pop("website", None)
+        return super().create(validated_data)
+
+
+class AdminCustomerFeedbackSerializer(serializers.ModelSerializer):
+    category_label = serializers.CharField(source="get_category_display", read_only=True)
+
+    class Meta:
+        model = CustomerFeedback
+        fields = ["id", "customer_name", "phone", "rating", "category", "category_label", "message", "created_at"]
+        read_only_fields = fields
+
+
+class PublicCustomerFeedbackCreateView(generics.CreateAPIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "feedback"
+    serializer_class = PublicCustomerFeedbackSerializer
+    queryset = CustomerFeedback.objects.all()
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        data = serializer.validated_data
+        normalized_sig = f"{data['customer_name'].lower()}|{data['rating']}|{data['category']}|{data['message'].lower()}"
+        sub_hash = hashlib.sha256(normalized_sig.encode("utf-8")).hexdigest()
+        ip_hash = _client_ip_hash(request)
+        now = timezone.now()
+
+        # Duplicate submission guard (same content within 10 minutes)
+        if CustomerFeedback.objects.filter(
+            submission_hash=sub_hash,
+            created_at__gte=now - timedelta(minutes=10),
+        ).exists():
+            return Response(
+                {"detail": "We already received this feedback recently. Thank you for sharing!"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Burst spam guard (max 5 submissions per IP hash in 15 minutes)
+        if CustomerFeedback.objects.filter(
+            ip_hash=ip_hash,
+            created_at__gte=now - timedelta(minutes=15),
+        ).count() >= 5:
+            return Response(
+                {"detail": "Too many feedback submissions from this connection. Please try again later."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        instance = serializer.save(submission_hash=sub_hash, ip_hash=ip_hash)
+        return Response(
+            {
+                "id": instance.id,
+                "customer_name": instance.customer_name,
+                "rating": instance.rating,
+                "category": instance.category,
+                "category_label": instance.get_category_display(),
+                "created_at": instance.created_at.isoformat(),
+                "message": "Thank you! Your feedback has been submitted successfully.",
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class AdminCustomerFeedbackViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    permission_classes = [capability_permission("can_manage_orders")]
+    serializer_class = AdminCustomerFeedbackSerializer
+
+    def get_queryset(self):
+        qs = CustomerFeedback.objects.all()
+        rating_val = (self.request.query_params.get("rating") or "").strip()
+        if rating_val.isdigit() and 1 <= int(rating_val) <= 5:
+            qs = qs.filter(rating=int(rating_val))
+        category_val = (self.request.query_params.get("category") or "").strip().upper()
+        valid_categories = {c[0] for c in CustomerFeedback.CATEGORY_CHOICES}
+        if category_val in valid_categories:
+            qs = qs.filter(category=category_val)
+        q = (self.request.query_params.get("search") or "").strip()
+        if q:
+            qs = qs.filter(
+                Q(customer_name__icontains=q)
+                | Q(phone__icontains=q)
+                | Q(message__icontains=q)
+            )
+        return qs
+
+    def list(self, request, *args, **kwargs):
+        all_qs = CustomerFeedback.objects.all()
+        agg = all_qs.aggregate(avg=Avg("rating"), total=Count("id"))
+        rating_counts = {str(star): 0 for star in range(1, 6)}
+        for row in all_qs.values("rating").annotate(c=Count("id")):
+            rating_counts[str(row["rating"])] = row["c"]
+
+        filtered_qs = self.get_queryset()
+        serialized = self.get_serializer(filtered_qs, many=True).data
+        avg_rating = round(float(agg["avg"]), 2) if agg["avg"] is not None else 0.0
+
+        return Response({
+            "summary": {
+                "total_count": agg["total"] or 0,
+                "filtered_count": len(serialized),
+                "average_rating": avg_rating,
+                "rating_breakdown": rating_counts,
+            },
+            "results": serialized,
+        })
+
+    def perform_destroy(self, instance):
+        fid = instance.id
+        cname = instance.customer_name
+        rating = instance.rating
+        instance.delete()
+        log_admin_action(
+            self.request,
+            "CUSTOMER_FEEDBACK_DELETED",
+            "CustomerFeedback",
+            fid,
+            f"Deleted customer feedback #{fid} from {cname} ({rating}★)",
+        )

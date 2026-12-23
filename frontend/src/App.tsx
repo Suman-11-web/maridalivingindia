@@ -20,6 +20,7 @@ const EventHospitalityPage = lazy(() => import('./pages/EventHospitalityPage').t
 const ContactPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.ContactPage })))
 const ContentPageView = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.ContentPageView })))
 const NotFoundPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.NotFoundPage })))
+const FeedbackPage = lazy(() => import('./pages/FeedbackPage').then((m) => ({ default: m.FeedbackPage })))
 
 const AdminLoginPage = lazy(() => import('./admin/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage })))
 const AdminLayout = lazy(() => import('./admin/AdminLayout').then((m) => ({ default: m.AdminLayout })))
@@ -34,6 +35,7 @@ const AdminWebsiteSettingsPage = lazy(() => import('./admin/AdminBusinessCmsSyst
 const AdminReportsPage = lazy(() => import('./admin/AdminBusinessCmsSystemPage').then((m) => ({ default: m.AdminReportsPage })))
 const AdminShippingDashboardPage = lazy(() => import('./admin/AdminShippingDashboardPage').then((m) => ({ default: m.AdminShippingDashboardPage })))
 const AdminEnquiriesPage = lazy(() => import('./admin/AdminEnquiriesPage').then((m) => ({ default: m.AdminEnquiriesPage })))
+const AdminFeedbackPage = lazy(() => import('./admin/AdminFeedbackPage').then((m) => ({ default: m.AdminFeedbackPage })))
 const AdminNotificationsPage = lazy(() => import('./admin/AdminNotificationsPage').then((m) => ({ default: m.AdminNotificationsPage })))
 
 const queryClient = new QueryClient({
@@ -82,6 +84,7 @@ export function App() {
               <Route path="/faq" element={<ContentPageView forcedSlug="faq" />} />
               <Route path="/legal/:slug" element={<ContentPageView />} />
               <Route path="/contact" element={<ContactPage />} />
+              <Route path="/feedback" element={<FeedbackPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
 
@@ -223,6 +226,7 @@ export function App() {
                   />
                 }
               />
+              <Route path="feedback" element={<AdminFeedbackPage />} />
               <Route path="shipping" element={<AdminShippingDashboardPage />} />
               <Route path="reports" element={<AdminReportsPage />} />
               <Route path="cms/settings" element={<AdminWebsiteSettingsPage />} />

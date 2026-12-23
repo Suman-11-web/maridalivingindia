@@ -495,5 +495,103 @@ describe('Mrida Living India — Frontend Unit & Component Suite', () => {
       expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex, nofollow')
     })
   })
+
+  it('15. renders FeedbackPage, validates rating/fields, submits feedback, and shows confirmation', async () => {
+    const { FeedbackPage } = await import('../pages/FeedbackPage')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/feedback/') && init?.method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              id: 7,
+              customer_name: 'Meera Iyer',
+              rating: 5,
+              category: 'PRODUCT',
+              category_label: 'Product',
+              message: 'Thank you! Your feedback has been submitted successfully.',
+            }),
+            { status: 201, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        return new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      })
+    )
+
+    wrap(<FeedbackPage />)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Share Your Experience/i)
+
+    fireEvent.click(screen.getByRole('button', { name: /Submit Feedback/i }))
+    expect(screen.getByRole('alert')).toHaveTextContent(/enter your name/i)
+
+    fireEvent.change(screen.getByLabelText(/Your Name/i), { target: { value: 'Meera Iyer' } })
+    fireEvent.click(screen.getByRole('radio', { name: /5 Stars/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Product' }))
+    fireEvent.change(screen.getByLabelText(/Your Feedback or Suggestions/i), {
+      target: { value: 'The wedding hampers looked gorgeous and arrived right on time.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Submit Feedback/i }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/Thank You, Meera Iyer/i)).toBeInTheDocument()
+      expect(screen.getByText(/Feedback Received/i)).toBeInTheDocument()
+    })
+  })
+
+  it('16. renders AdminFeedbackPage with shareable WhatsApp link, summary metrics, and full feedback reader', async () => {
+    const { AdminFeedbackPage } = await import('../admin/AdminFeedbackPage')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/admin/feedback/')) {
+          return new Response(
+            JSON.stringify({
+              summary: {
+                total_count: 2,
+                filtered_count: 2,
+                average_rating: 4.5,
+                rating_breakdown: { '1': 0, '2': 0, '3': 0, '4': 1, '5': 1 },
+              },
+              results: [
+                {
+                  id: 1,
+                  customer_name: 'Ananya Rao',
+                  phone: '+91 98765 43210',
+                  rating: 5,
+                  category: 'PRODUCT',
+                  category_label: 'Product',
+                  message: 'Beautifully curated bridesmaid hampers with lovely packaging.',
+                  created_at: '2026-12-23T10:00:00Z',
+                },
+                {
+                  id: 2,
+                  customer_name: 'Karthik',
+                  phone: '',
+                  rating: 4,
+                  category: 'DELIVERY',
+                  category_label: 'Delivery',
+                  message: 'Fast Bengaluru delivery and neat protective wrapping.',
+                  created_at: '2026-12-23T11:00:00Z',
+                },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        }
+        return new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      })
+    )
+
+    wrap(<AdminFeedbackPage />)
+    await waitFor(() => {
+      expect(screen.getByText('Customer Feedback')).toBeInTheDocument()
+      expect(screen.getByText('4.5')).toBeInTheDocument()
+      expect(screen.getByText('Ananya Rao')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Copy Link/i })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /Share via WhatsApp/i })).toBeInTheDocument()
+    })
+  })
 })
 
