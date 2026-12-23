@@ -6,6 +6,7 @@ import {
   Gift, IndianRupee, Loader2, Package, Sparkles, Users, X,
 } from 'lucide-react'
 import { apiRequest, formatINR } from '../services/api'
+import { GoldSparkleBurst, NativeShareButton } from '../components/LuxuryUI'
 import { buildBreadcrumbJsonLd, SITE_URL, usePageSEO, useSiteSettings } from '../hooks/useSiteSettings'
 import type { Product } from '../types'
 import {
@@ -150,9 +151,9 @@ export function CorporateGiftingPage() {
   ]
 
   return (
-    <div>
+    <div className="pb-20 lg:pb-0">
       {/* Editorial Hero featuring official Corporate Catalogue cover visual */}
-      <section className="relative py-20 sm:py-24 bg-[#252E17] text-[#FAF6ED] overflow-hidden">
+      <section className="relative py-20 sm:py-24 bg-[#252E17] text-[#FAF6ED] overflow-hidden luxury-grain">
         <img
           src="/images/catalogues/corporate/corporate-collection-hero.webp"
           alt="Mrida Living Corporate Gifting Collection"
@@ -182,6 +183,11 @@ export function CorporateGiftingPage() {
             >
               Request Bulk Quote
             </a>
+            <NativeShareButton
+              title="Corporate Gifting — Mrida Living India"
+              text="Explore customized corporate gift hampers by Mrida Living India"
+              className="bg-white/10 hover:bg-white/20 border-white/30 text-[#FAF6ED] py-3 px-4"
+            />
             {showCatalogue && (
               <>
                 <a
@@ -245,7 +251,7 @@ export function CorporateGiftingPage() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.12 }}
                 transition={{ duration: 0.45, delay: idx * 0.04 }}
-                className="bg-white rounded-2xl border border-[#E8DFCE] overflow-hidden flex flex-col shadow-[0_8px_26px_-16px_rgba(37,46,23,0.16)] hover:border-[#C6A46B] transition"
+                className="group bg-white rounded-2xl border border-[#E8DFCE] overflow-hidden flex flex-col shadow-[0_8px_26px_-16px_rgba(37,46,23,0.16)] hover:-translate-y-1.5 hover:shadow-[0_24px_48px_-22px_rgba(37,46,23,0.22)] hover:border-[#C6A46B] transition-all duration-300"
               >
                 <div className="relative aspect-[4/4] bg-[#F4EDE0] overflow-hidden">
                   <img
@@ -286,7 +292,7 @@ export function CorporateGiftingPage() {
                     <button
                       type="button"
                       onClick={() => prefillCollection(item)}
-                      className="w-full rounded-full bg-[#39451F] hover:bg-[#252E17] text-[#FAF6ED] py-2.5 px-4 text-xs font-medium tracking-wide transition"
+                      className="w-full btn-olive rounded-full py-2.5 px-4 text-xs font-medium tracking-wide transition"
                     >
                       Request Bulk Quote
                     </button>
@@ -330,6 +336,10 @@ export function CorporateGiftingPage() {
         </div>
       </section>
 
+      <div className="luxury-container pb-2">
+        <div className="gold-divider-foil" aria-hidden="true" />
+      </div>
+
       {/* Dedicated Corporate Bulk-Order Enquiry Section */}
       <section
         id="corporate-bulk-enquiry"
@@ -360,7 +370,10 @@ export function CorporateGiftingPage() {
               animate={{ opacity: 1, y: 0 }}
               className="mt-6 p-8 rounded-2xl bg-[#FAF6ED] border border-[#39451F]/40 text-center space-y-3"
             >
-              <CheckCircle2 className="w-10 h-10 text-[#39451F] mx-auto" />
+              <div className="relative w-12 h-12 mx-auto flex items-center justify-center">
+                <GoldSparkleBurst />
+                <CheckCircle2 className="w-10 h-10 text-[#39451F] relative z-10" />
+              </div>
               <p className="font-serif-luxury text-3xl text-[#252E17]">Enquiry Received</p>
               <p className="text-xs sm:text-sm text-[#6B645A] max-w-md mx-auto">
                 Thank you, {form.customer_name || 'partner'}. Our corporate concierge has logged your bulk quotation request for{' '}
@@ -622,7 +635,7 @@ export function CorporateGiftingPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-full bg-[#39451F] hover:bg-[#252E17] disabled:opacity-60 text-[#FAF6ED] px-8 py-3.5 text-xs font-medium uppercase tracking-[0.2em] inline-flex items-center gap-2 transition shadow-sm"
+                  className="btn-olive rounded-full disabled:opacity-60 px-8 py-3.5 text-xs font-medium uppercase tracking-[0.2em] inline-flex items-center gap-2 transition shadow-sm"
                 >
                   {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                   {submitting ? 'Submitting...' : 'Submit Corporate Enquiry'}
@@ -698,6 +711,22 @@ export function CorporateGiftingPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Floating Glassmorphic Mobile Quote Bar */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF6ED]/92 backdrop-blur-md border-t border-[#C6A46B]/30 px-4 py-3 shadow-[0_-10px_28px_rgba(37,46,23,0.1)]">
+        <div className="flex items-center justify-between gap-3 max-w-xl mx-auto">
+          <div>
+            <p className="text-[10px] uppercase tracking-[0.2em] text-[#9A7B46] font-semibold">Corporate Desk</p>
+            <p className="text-xs font-medium text-[#252E17]">Volume Pricing &amp; Logo Branding</p>
+          </div>
+          <a
+            href="#corporate-bulk-enquiry"
+            className="btn-olive rounded-full px-5 py-2.5 text-xs font-semibold uppercase tracking-wider shadow-sm"
+          >
+            Get Instant Quote
+          </a>
+        </div>
+      </div>
     </div>
   )
 }

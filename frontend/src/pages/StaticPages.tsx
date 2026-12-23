@@ -16,6 +16,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { apiRequest } from '../services/api'
+import { LuxuryGoldAccordion } from '../components/EpicLuxuryUI'
 import { buildBreadcrumbJsonLd, SITE_URL, usePageSEO, useSiteSettings } from '../hooks/useSiteSettings'
 
 interface ContentSection {
@@ -298,22 +299,26 @@ export function ContentPageView({ forcedSlug }: { forcedSlug?: string }) {
           </>
         )}
 
-        <div className="space-y-5">
-          {(page.sections || []).map((sec: ContentSection, i: number) => (
-            <motion.section
-              key={i}
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true, margin: '-40px' }}
-              custom={i}
-              variants={fadeUp}
-              className="bg-white/95 border border-[#E8DFCE] rounded-2xl p-6 sm:p-8 shadow-[0_10px_30px_rgba(37,46,23,0.04)] hover:border-[#C6A46B]/50 transition-colors"
-            >
-              <h2 className="font-serif-luxury text-2xl sm:text-3xl text-[#252E17]">{sec.heading}</h2>
-              <p className="mt-3 text-sm text-[#5A534A] leading-relaxed whitespace-pre-line">{sec.body}</p>
-            </motion.section>
-          ))}
-        </div>
+        {slug === 'faq' ? (
+          <LuxuryGoldAccordion items={page.sections || []} defaultOpenIndex={0} />
+        ) : (
+          <div className="space-y-5">
+            {(page.sections || []).map((sec: ContentSection, i: number) => (
+              <motion.section
+                key={i}
+                initial="hidden"
+                whileInView="visible"
+                viewport={{ once: true, margin: '-40px' }}
+                custom={i}
+                variants={fadeUp}
+                className="bg-white/95 border border-[#E8DFCE] rounded-2xl p-6 sm:p-8 shadow-[0_10px_30px_rgba(37,46,23,0.04)] hover:border-[#C6A46B]/50 transition-colors"
+              >
+                <h2 className="font-serif-luxury text-2xl sm:text-3xl text-[#252E17]">{sec.heading}</h2>
+                <p className="mt-3 text-sm text-[#5A534A] leading-relaxed whitespace-pre-line">{sec.body}</p>
+              </motion.section>
+            ))}
+          </div>
+        )}
 
         {slug === 'about' && (
           <motion.div

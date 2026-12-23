@@ -5,6 +5,7 @@ import { motion } from 'framer-motion'
 import { ArrowRight, CheckCircle2, Heart, Loader2, Quote, Send, Sparkles, Star } from 'lucide-react'
 import { apiRequest } from '../services/api'
 import { buildBreadcrumbJsonLd, SITE_URL, usePageSEO } from '../hooks/useSiteSettings'
+import { GoldSparkleBurst, NativeShareButton } from '../components/LuxuryUI'
 
 interface PublicFeedbackReview {
   id: number
@@ -161,8 +162,8 @@ export function FeedbackPage() {
   return (
     <div className="min-h-[80vh] bg-[#FAF6ED]">
       {/* Hero Banner */}
-      <section className="bg-gradient-to-b from-[#F5EFE2] via-[#FAF6ED] to-[#FAF6ED] border-b border-[#E8DFCE] py-10 sm:py-14">
-        <div className="luxury-container max-w-2xl text-center">
+      <section className="luxury-grain luxury-ambient-glow bg-gradient-to-b from-[#F5EFE2] via-[#FAF6ED] to-[#FAF6ED] border-b border-[#E8DFCE] py-10 sm:py-14">
+        <div className="luxury-container relative z-10 max-w-2xl text-center">
           <motion.p
             initial="hidden"
             animate="visible"
@@ -189,6 +190,14 @@ export function FeedbackPage() {
           >
             Thank you for choosing Mrida Living India. Tell us what delighted you or how we can make your next gifting moment even more memorable.
           </motion.p>
+          <div className="mt-4 flex justify-center">
+            <NativeShareButton
+              title="Share Feedback — Mrida Living India"
+              text="Share your experience with Mrida Living India"
+              label="Share Feedback Link"
+              className="bg-white border-[#E8DFCE] text-[#252E17] hover:border-[#C6A46B]"
+            />
+          </div>
         </div>
       </section>
 
@@ -206,8 +215,9 @@ export function FeedbackPage() {
               animate={{ opacity: 1, scale: 1 }}
               className="text-center py-8 sm:py-10 space-y-4"
             >
-              <div className="w-16 h-16 rounded-full bg-[#39451F]/10 text-[#39451F] flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-8 h-8" />
+              <div className="relative w-16 h-16 rounded-full bg-[#39451F]/10 text-[#39451F] flex items-center justify-center mx-auto">
+                <GoldSparkleBurst />
+                <CheckCircle2 className="w-8 h-8 relative z-10" />
               </div>
               <p className="text-[11px] uppercase tracking-[0.24em] text-[#C6A46B] font-semibold">Feedback Received</p>
               <h2 className="font-serif-luxury text-3xl sm:text-4xl text-[#252E17]">

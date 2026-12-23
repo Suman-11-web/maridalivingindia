@@ -7,6 +7,7 @@ import {
   IndianRupee, Loader2, Package, Sparkles, X,
 } from 'lucide-react'
 import { apiRequest, formatINR } from '../services/api'
+import { GoldSparkleBurst, NativeShareButton } from '../components/LuxuryUI'
 import { buildBreadcrumbJsonLd, usePageSEO, useSiteSettings } from '../hooks/useSiteSettings'
 import type { Product } from '../types'
 import {
@@ -139,9 +140,9 @@ export function WeddingGiftingPage() {
   }
 
   return (
-    <div>
+    <div className="pb-20 lg:pb-0">
       {/* Editorial Hero */}
-      <section className="relative py-20 sm:py-24 bg-[#39451F] text-[#FAF6ED] overflow-hidden">
+      <section className="relative py-20 sm:py-24 bg-[#39451F] text-[#FAF6ED] overflow-hidden luxury-grain">
         <img
           src="/images/catalogues/wedding/the-bridesmaid-box.webp"
           alt="Mrida Living Wedding Gifting Collection"
@@ -169,6 +170,11 @@ export function WeddingGiftingPage() {
             >
               Request Bulk Quote
             </a>
+            <NativeShareButton
+              title="Wedding Hampers — Mrida Living India"
+              text="Explore curated wedding gift hampers & return gifts by Mrida Living India"
+              className="bg-white/10 hover:bg-white/20 border-white/30 text-[#FAF6ED] py-3 px-4"
+            />
             {showCatalogue && (
               <>
                 <a
@@ -229,7 +235,7 @@ export function WeddingGiftingPage() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.12 }}
                 transition={{ duration: 0.45, delay: idx * 0.05 }}
-                className="bg-white rounded-2xl border border-[#E8DFCE] overflow-hidden flex flex-col shadow-[0_8px_28px_-16px_rgba(37,46,23,0.16)] hover:border-[#C6A46B] transition"
+                className="group bg-white rounded-2xl border border-[#E8DFCE] overflow-hidden flex flex-col shadow-[0_8px_28px_-16px_rgba(37,46,23,0.16)] hover:-translate-y-1.5 hover:shadow-[0_24px_48px_-22px_rgba(37,46,23,0.22)] hover:border-[#C6A46B] transition-all duration-300"
               >
                 <div className="relative aspect-[4/3] bg-[#F4EDE0] overflow-hidden">
                   <img
@@ -276,7 +282,7 @@ export function WeddingGiftingPage() {
                     <button
                       type="button"
                       onClick={() => prefillCollection(item)}
-                      className="w-full rounded-full bg-[#39451F] hover:bg-[#252E17] text-[#FAF6ED] py-2.5 px-4 text-xs font-medium tracking-wide transition"
+                      className="w-full btn-olive rounded-full py-2.5 px-4 text-xs font-medium tracking-wide transition"
                     >
                       Request Bulk Quote
                     </button>
@@ -312,6 +318,10 @@ export function WeddingGiftingPage() {
         </div>
       </section>
 
+      <div className="luxury-container pb-10">
+        <div className="gold-divider-foil" aria-hidden="true" />
+      </div>
+
       {/* Dedicated Wedding Bulk-Order Enquiry Section */}
       <section
         id="wedding-bulk-enquiry"
@@ -342,7 +352,10 @@ export function WeddingGiftingPage() {
               animate={{ opacity: 1, y: 0 }}
               className="mt-6 p-8 rounded-2xl bg-[#FAF6ED] border border-[#39451F]/40 text-center space-y-3"
             >
-              <CheckCircle2 className="w-10 h-10 text-[#39451F] mx-auto" />
+              <div className="relative w-12 h-12 mx-auto flex items-center justify-center">
+                <GoldSparkleBurst />
+                <CheckCircle2 className="w-10 h-10 text-[#39451F] relative z-10" />
+              </div>
               <p className="font-serif-luxury text-3xl text-[#252E17]">Wedding Enquiry Received</p>
               <p className="text-xs sm:text-sm text-[#6B645A] max-w-md mx-auto">
                 Thank you, {form.customer_name || 'dear guest'}. Our wedding curation specialists have logged your bulk order enquiry for{' '}
@@ -616,7 +629,7 @@ export function WeddingGiftingPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-full bg-[#39451F] hover:bg-[#252E17] disabled:opacity-60 text-[#FAF6ED] px-8 py-3.5 text-xs font-medium uppercase tracking-[0.2em] inline-flex items-center gap-2 transition shadow-sm"
+                  className="btn-olive rounded-full disabled:opacity-60 px-8 py-3.5 text-xs font-medium uppercase tracking-[0.2em] inline-flex items-center gap-2 transition shadow-sm"
                 >
                   {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                   {submitting ? 'Submitting...' : 'Submit Wedding Enquiry'}
@@ -700,6 +713,22 @@ export function WeddingGiftingPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Floating Glassmorphic Mobile Quote Bar */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF6ED]/92 backdrop-blur-md border-t border-[#C6A46B]/30 px-4 py-3 shadow-[0_-10px_28px_rgba(37,46,23,0.1)]">
+        <div className="flex items-center justify-between gap-3 max-w-xl mx-auto">
+          <div>
+            <p className="text-[10px] uppercase tracking-[0.2em] text-[#9A7B46] font-semibold">Wedding Concierge</p>
+            <p className="text-xs font-medium text-[#252E17]">10 to 500+ Custom Hampers</p>
+          </div>
+          <a
+            href="#wedding-bulk-enquiry"
+            className="btn-olive rounded-full px-5 py-2.5 text-xs font-semibold uppercase tracking-wider shadow-sm"
+          >
+            Get Instant Quote
+          </a>
+        </div>
+      </div>
     </div>
   )
 }

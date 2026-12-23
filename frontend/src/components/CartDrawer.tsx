@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowRight, Minus, Plus, ShieldCheck, ShoppingBag, Sparkles, Trash2, Truck, X } from 'lucide-react'
 import { useCartStore } from '../stores/cartStore'
 import { formatINR, resolveMediaUrl } from '../services/api'
+import { triggerHaptic } from './LuxuryUI'
 
 const FREE_SHIPPING_THRESHOLD = 1499
 
@@ -28,6 +29,15 @@ export function CartDrawer() {
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+            drag="x"
+            dragConstraints={{ left: 0, right: 420 }}
+            dragElastic={{ left: 0.04, right: 0.14 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.x > 85 || info.velocity.x > 450) {
+                triggerHaptic(8)
+                closeDrawer()
+              }
+            }}
             className="fixed right-0 top-0 bottom-0 w-full max-w-md bg-[#FAF6ED] z-50 shadow-[0_24px_60px_rgba(27,34,16,0.28)] sm:rounded-l-3xl flex flex-col overflow-hidden"
             aria-label="Shopping bag"
           >
@@ -55,10 +65,20 @@ export function CartDrawer() {
 
             {/* Free Shipping Progress Strip */}
             {items.length > 0 && (
-              <div className="px-6 py-3 bg-[#F5EFE2] border-b border-[#E8DFCE]">
+              <div
+                className={`px-6 py-3 border-b border-[#E8DFCE] transition-colors duration-300 ${
+                  remainingForFree === 0
+                    ? 'bg-gradient-to-r from-[#F5EFE2] via-[#FAF2DF] to-[#F5EFE2]'
+                    : 'bg-[#F5EFE2]'
+                }`}
+              >
                 <div className="flex items-center justify-between text-[11px] mb-1.5">
                   <span className="inline-flex items-center gap-1.5 text-[#252E17] font-medium">
-                    <Truck className="w-3.5 h-3.5 text-[#C6A46B]" />
+                    {remainingForFree === 0 ? (
+                      <Sparkles className="w-3.5 h-3.5 text-[#C6A46B]" />
+                    ) : (
+                      <Truck className="w-3.5 h-3.5 text-[#C6A46B]" />
+                    )}
                     {remainingForFree === 0
                       ? 'Complimentary shipping unlocked!'
                       : `Add ${formatINR(remainingForFree)} more for complimentary shipping`}
@@ -70,7 +90,7 @@ export function CartDrawer() {
                     initial={{ width: 0 }}
                     animate={{ width: `${freeShippingPct}%` }}
                     transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-                    className="h-full rounded-full bg-gradient-to-r from-[#39451F] to-[#C6A46B]"
+                    className="h-full rounded-full bg-gradient-to-r from-[#39451F] via-[#8E7745] to-[#C6A46B]"
                   />
                 </div>
               </div>
@@ -130,7 +150,10 @@ export function CartDrawer() {
                             {item.title}
                           </h3>
                           <button
-                            onClick={() => removeItem(item.localId)}
+                            onClick={() => {
+                              triggerHaptic(12)
+                              removeItem(item.localId)
+                            }}
                             className="p-1 rounded-full text-[#929D79] hover:text-red-700 hover:bg-red-50 transition"
                             aria-label="Remove item"
                           >
@@ -159,7 +182,10 @@ export function CartDrawer() {
                         <div className="mt-3 flex items-center justify-between">
                           <div className="inline-flex items-center rounded-full border border-[#E8DFCE] bg-[#FAF6ED]/70 p-0.5">
                             <button
-                              onClick={() => updateQuantity(item.localId, item.quantity - 1)}
+                              onClick={() => {
+                                triggerHaptic(8)
+                                updateQuantity(item.localId, item.quantity - 1)
+                              }}
                               className="w-6 h-6 rounded-full flex items-center justify-center hover:bg-white transition"
                               aria-label="Decrease quantity"
                             >
@@ -167,7 +193,10 @@ export function CartDrawer() {
                             </button>
                             <span className="px-2.5 text-xs font-semibold text-[#252E17]">{item.quantity}</span>
                             <button
-                              onClick={() => updateQuantity(item.localId, item.quantity + 1)}
+                              onClick={() => {
+                                triggerHaptic(8)
+                                updateQuantity(item.localId, item.quantity + 1)
+                              }}
                               className="w-6 h-6 rounded-full flex items-center justify-center hover:bg-white transition"
                               aria-label="Increase quantity"
                             >
@@ -190,7 +219,15 @@ export function CartDrawer() {
               <div className="p-5 sm:p-6 border-t border-[#E8DFCE] bg-white space-y-3.5 shadow-[0_-10px_30px_rgba(37,46,23,0.04)]">
                 <div className="flex items-baseline justify-between">
                   <span className="text-xs uppercase tracking-widest text-[#6B645A]">Estimated Subtotal</span>
-                  <span className="font-serif-luxury font-semibold text-2xl text-[#252E17]">{formatINR(sub)}</span>
+                  <motion.span
+                    key={sub}
+                    initial={{ scale: 1.07, color: '#C6A46B' }}
+                    animate={{ scale: 1, color: '#252E17' }}
+                    transition={{ duration: 0.28 }}
+                    className="font-serif-luxury font-semibold text-2xl text-[#252E17]"
+                  >
+                    {formatINR(sub)}
+                  </motion.span>
                 </div>
                 <p className="text-[11px] text-[#929D79] flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#39451F] shrink-0" />

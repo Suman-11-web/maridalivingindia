@@ -7,6 +7,8 @@ import { apiRequest, formatINR } from '../services/api'
 import type { GiftPackaging, HamperBoxSize, HamperComponent } from '../types'
 import { useCartStore } from '../stores/cartStore'
 import { useToastStore } from '../components/ToastContainer'
+import { GoldSparkleBurst, triggerHaptic } from '../components/LuxuryUI'
+import { CalligraphyNotePreview, RibbonSwatchPreview } from '../components/EpicLuxuryUI'
 import { buildBreadcrumbJsonLd, usePageSEO } from '../hooks/useSiteSettings'
 
 interface BuilderOptions {
@@ -201,9 +203,9 @@ export function HamperBuilderPage() {
       : options.components.filter((c) => c.component_category === activeCat)
 
   return (
-    <div>
-      <section className="bg-gradient-to-b from-[#F5EFE2] via-[#FAF6ED] to-[#FAF6ED] border-b border-[#E8DFCE] py-12">
-        <div className="luxury-container text-center">
+    <div className="pb-24 lg:pb-0">
+      <section className="relative overflow-hidden luxury-grain luxury-ambient-glow bg-gradient-to-b from-[#F5EFE2] via-[#FAF6ED] to-[#FAF6ED] border-b border-[#E8DFCE] py-12">
+        <div className="luxury-container relative z-10 text-center">
           <p className="inline-flex items-center gap-1.5 text-[11px] tracking-[0.26em] uppercase text-[#C6A46B] font-semibold">
             <Sparkles className="w-3.5 h-3.5" /> Bespoke Curation Studio
           </p>
@@ -219,12 +221,12 @@ export function HamperBuilderPage() {
                 className="h-full rounded-full bg-gradient-to-r from-[#39451F] to-[#C6A46B]"
               />
             </div>
-            <div className="flex flex-wrap justify-center gap-2">
+            <div className="flex flex-nowrap overflow-x-auto no-scrollbar snap-x gap-2 pb-1 sm:flex-wrap sm:justify-center">
               {STEPS.map((label, idx) => (
                 <button
                   key={label}
                   onClick={() => idx < 6 && setStep(idx)}
-                  className={`rounded-full px-4 py-2 text-xs font-medium border transition ${
+                  className={`snap-center shrink-0 rounded-full px-4 py-2 text-xs font-medium border transition ${
                     step === idx
                       ? 'bg-[#39451F] text-[#FAF6ED] border-[#39451F] shadow-xs'
                       : step > idx
@@ -448,13 +450,17 @@ export function HamperBuilderPage() {
                     </button>
                   ))}
                 </div>
+                <RibbonSwatchPreview ribbonLabel={ribbonColor} wrapLabel={wrappingStyle} />
                 <div>
                   <p className="text-xs uppercase tracking-widest text-[#6B645A] mb-2">Satin Ribbon Colour</p>
                   <div className="flex flex-wrap gap-2">
                     {options.ribbon_colors.map((r) => (
                       <button
                         key={r}
-                        onClick={() => setRibbonColor(r)}
+                        onClick={() => {
+                          triggerHaptic(8)
+                          setRibbonColor(r)
+                        }}
                         className={`rounded-full px-4 py-2 text-xs border transition ${
                           ribbonColor === r ? 'bg-[#39451F] text-[#FAF6ED] border-[#39451F]' : 'bg-white border-[#E8DFCE]'
                         }`}
@@ -470,7 +476,10 @@ export function HamperBuilderPage() {
                     {options.wrapping_styles.map((w) => (
                       <button
                         key={w}
-                        onClick={() => setWrappingStyle(w)}
+                        onClick={() => {
+                          triggerHaptic(8)
+                          setWrappingStyle(w)
+                        }}
                         className={`rounded-full px-4 py-2 text-xs border transition ${
                           wrappingStyle === w ? 'bg-[#39451F] text-[#FAF6ED] border-[#39451F]' : 'bg-white border-[#E8DFCE]'
                         }`}
@@ -516,16 +525,11 @@ export function HamperBuilderPage() {
                   placeholder="Write your message for our botanical calligraphy card..."
                   className="w-full rounded-xl border border-[#E8DFCE] bg-[#FAF6ED]/45 px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-[#39451F]"
                 />
-                <div className="p-6 rounded-2xl bg-[#FAF6ED] border border-[#C6A46B]/50 text-center space-y-2 shadow-inner">
-                  <p className="text-[10px] uppercase tracking-[0.25em] text-[#C6A46B]">Live Calligraphy Card Preview</p>
-                  <p className="font-serif-luxury text-2xl text-[#252E17]">{recipientName.trim() || 'Dear Guest,'}</p>
-                  <p className="text-xs italic text-[#544E46] max-w-md mx-auto whitespace-pre-line">
-                    {giftMessage.trim() || 'Wishing you warmth, joy, and timeless celebrations.'}
-                  </p>
-                  <p className="text-[10px] uppercase tracking-widest text-[#929D79] pt-1">
-                    Curated with Mrida Living India · {occasion}
-                  </p>
-                </div>
+                <CalligraphyNotePreview
+                  recipient={recipientName}
+                  message={giftMessage}
+                  occasion={occasion}
+                />
                 <div className="flex justify-between">
                   <button onClick={() => setStep(3)} className="rounded-full border border-[#39451F] px-6 py-2.5 text-xs font-medium">
                     Back
@@ -590,8 +594,11 @@ export function HamperBuilderPage() {
                 animate={{ opacity: 1, scale: 1 }}
                 className="bg-white rounded-3xl border-2 border-[#39451F] p-6 sm:p-8 space-y-5 shadow-[0_18px_46px_rgba(37,46,23,0.08)]"
               >
-                <div className="flex items-center gap-2 text-[#39451F]">
-                  <Check className="w-5 h-5" />
+                <div className="flex items-center gap-2.5 text-[#39451F]">
+                  <span className="relative inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#39451F]/10">
+                    <GoldSparkleBurst />
+                    <Check className="w-4 h-4 relative z-10" />
+                  </span>
                   <span className="text-xs uppercase tracking-widest font-semibold">Step 7: Verified & Ready</span>
                 </div>
                 <h2 className="font-serif-luxury text-3xl text-[#252E17]">
@@ -649,11 +656,58 @@ export function HamperBuilderPage() {
           </div>
           <div className="pt-3 border-t border-[#E8DFCE] flex justify-between items-baseline">
             <span className="text-xs uppercase tracking-wider text-[#6B645A]">Total</span>
-            <span className="font-serif-luxury text-2xl font-semibold text-[#39451F]">
+            <motion.span
+              key={serverQuote ? serverQuote.total_price : estimatedTotal}
+              initial={{ scale: 1.07, color: '#C6A46B' }}
+              animate={{ scale: 1, color: '#39451F' }}
+              transition={{ duration: 0.28 }}
+              className="font-serif-luxury text-2xl font-semibold text-[#39451F]"
+            >
               {formatINR(serverQuote ? serverQuote.total_price : estimatedTotal)}
-            </span>
+            </motion.span>
           </div>
         </aside>
+      </div>
+
+      {/* Mobile Sticky Bottom Action Bar */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF6ED]/95 backdrop-blur-md border-t border-[#C6A46B]/30 px-4 py-3 shadow-[0_-10px_28px_rgba(37,46,23,0.1)]">
+        <div className="flex items-center justify-between gap-3 max-w-xl mx-auto">
+          <div>
+            <p className="text-[10px] uppercase tracking-wider text-[#929D79] font-medium">
+              Step {step + 1}/7 · {totalItemCount} {totalItemCount === 1 ? 'item' : 'items'}
+            </p>
+            <p className="font-serif-luxury text-xl font-semibold text-[#252E17] leading-tight">
+              {formatINR(serverQuote ? serverQuote.total_price : estimatedTotal)}
+            </p>
+          </div>
+          {step < 5 ? (
+            <button
+              type="button"
+              disabled={step === 2 && (!selectedBox || totalItemCount < selectedBox.min_items)}
+              onClick={() => setStep(step + 1)}
+              className="btn-olive rounded-full px-5 py-2.5 text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 disabled:opacity-40 shadow-sm"
+            >
+              Next Step <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          ) : step === 5 ? (
+            <button
+              type="button"
+              disabled={validating}
+              onClick={runServerValidation}
+              className="btn-olive rounded-full px-5 py-2.5 text-xs font-semibold uppercase tracking-wider shadow-sm"
+            >
+              {validating ? 'Verifying...' : 'Verify Price'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleAddHamperToCart(true)}
+              className="btn-olive rounded-full px-5 py-2.5 text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm"
+            >
+              <Gift className="w-3.5 h-3.5" /> Checkout
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )

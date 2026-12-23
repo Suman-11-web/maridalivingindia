@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { apiRequest } from '../services/api'
 import type { Category, Product } from '../types'
 import { ProductCard } from '../components/ProductCard'
+import { ProductGridSkeleton } from '../components/LuxuryUI'
 import { buildBreadcrumbJsonLd, SITE_URL, usePageSEO } from '../hooks/useSiteSettings'
 
 export function CategoryPage() {
@@ -94,7 +95,7 @@ export function CategoryPage() {
 
   return (
     <div>
-      <section className="relative py-20 bg-[#252E17] text-[#FAF6ED] overflow-hidden">
+      <section className="luxury-grain relative py-20 bg-[#252E17] text-[#FAF6ED] overflow-hidden">
         {category?.banner_url && (
           <img
             src={category.banner_url}
@@ -119,11 +120,7 @@ export function CategoryPage() {
 
       <section className="luxury-container py-14">
         {isLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="h-96 bg-white animate-pulse" />
-            ))}
-          </div>
+          <ProductGridSkeleton count={4} />
         ) : products.length === 0 ? (
           <div className="bg-white border border-[#EDE2D2] p-14 text-center">
             <p className="font-serif-luxury text-2xl text-[#252E17]">New creations arriving soon</p>

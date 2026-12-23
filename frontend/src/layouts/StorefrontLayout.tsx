@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowRight,
@@ -24,6 +24,20 @@ import {
 import { LotusLogo } from '../components/LotusLogo'
 import { CartDrawer } from '../components/CartDrawer'
 import { ToastContainer } from '../components/ToastContainer'
+import {
+  BackToTopButton,
+  MobileBottomDock,
+  ScrollProgressBar,
+  triggerHaptic,
+  useScrollIdleVisibility,
+} from '../components/LuxuryUI'
+import {
+  CandlelightMotes,
+  FlyToBagLayer,
+  LotusCurtainReveal,
+  SpotlightSearchModal,
+  useMobileProductHeaderStore,
+} from '../components/EpicLuxuryUI'
 import { useCartStore } from '../stores/cartStore'
 import { useWishlistStore } from '../stores/wishlistStore'
 import { useSiteSettings } from '../hooks/useSiteSettings'
@@ -57,9 +71,11 @@ export function StorefrontLayout() {
   const wishlistCount = useWishlistStore((s) => s.productIds.length)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [searchTerm, setSearchTerm] = useState('')
   const [scrolled, setScrolled] = useState(false)
-  const navigate = useNavigate()
+  const dockVisible = useScrollIdleVisibility(300, 36)
+  const morphProduct = useMobileProductHeaderStore((s) => s.product)
+  const morphVisible = useMobileProductHeaderStore((s) => s.visible)
+  const clearProductHeader = useMobileProductHeaderStore((s) => s.clearProductHeader)
   const location = useLocation()
 
   useEffect(() => {
@@ -71,16 +87,10 @@ export function StorefrontLayout() {
 
   useEffect(() => {
     setMobileOpen(false)
-  }, [location.pathname])
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (searchTerm.trim()) {
-      navigate(`/shop?search=${encodeURIComponent(searchTerm.trim())}`)
-      setSearchOpen(false)
-      setSearchTerm('')
+    if (!location.pathname.startsWith('/product/')) {
+      clearProductHeader()
     }
-  }
+  }, [location.pathname, clearProductHeader])
 
   if (settings?.maintenance_mode) {
     return (
@@ -104,8 +114,22 @@ export function StorefrontLayout() {
     return location.pathname === path || location.pathname.startsWith(`${path}/`)
   }
 
+  const hasMobileStickyBar =
+    location.pathname.startsWith('/product/') ||
+    location.pathname === '/build-your-hamper' ||
+    location.pathname === '/wedding-gifting' ||
+    location.pathname === '/corporate-gifting'
+
+  const showMobileDock =
+    !hasMobileStickyBar &&
+    location.pathname !== '/checkout' &&
+    location.pathname !== '/cart'
+
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF6ED] text-[#29251F]">
+      <LotusCurtainReveal />
+      <FlyToBagLayer />
+      <ScrollProgressBar />
       {/* Luxury Top Utility Announcement Strip */}
       {settings?.announcement_bar_enabled !== false && (
         <div
@@ -138,23 +162,61 @@ export function StorefrontLayout() {
       <header
         className={`sticky top-0 z-40 transition-all duration-300 ${
           scrolled
-            ? 'bg-[#FAF6ED]/92 backdrop-blur-xl shadow-[0_10px_30px_-18px_rgba(37,46,23,0.28)] border-b border-[#D9C7A7]/60'
+            ? 'bg-[#FAF6ED]/88 backdrop-blur-xl shadow-[0_12px_32px_-18px_rgba(37,46,23,0.28)] border-b border-[#C6A46B]/45'
             : 'bg-[#FAF6ED]/95 backdrop-blur-md border-b border-[#E8DFCE]'
         }`}
       >
-        <div className="luxury-container h-20 flex items-center justify-between gap-2 xl:gap-4">
+        <div className={`luxury-container flex items-center justify-between gap-2 xl:gap-4 transition-all duration-300 ${scrolled ? 'h-16 lg:h-20' : 'h-20'}`}>
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <motion.button
               whileTap={{ scale: 0.92 }}
-              onClick={() => setMobileOpen(true)}
+              onClick={() => {
+                triggerHaptic(8)
+                setMobileOpen(true)
+              }}
               className="lg:hidden w-10 h-10 rounded-full border border-[#E2D6C1] bg-white/80 flex items-center justify-center text-[#252E17] hover:border-[#C6A46B] hover:text-[#39451F] transition shadow-2xs shrink-0"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
             </motion.button>
-            <Link to="/" aria-label="Mrida Living India Home" className="shrink-0 min-w-0">
-              <LotusLogo fullName={location.pathname === '/'} />
-            </Link>
+
+            <div className="relative min-w-0 flex items-center">
+              <AnimatePresence mode="wait" initial={false}>
+                {morphVisible && morphProduct ? (
+                  <motion.button
+                    type="button"
+                    key="morph-pdp-header"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.22 }}
+                    onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                    className="lg:hidden flex items-center gap-2.5 min-w-0 max-w-[195px] sm:max-w-[260px] text-left"
+                  >
+                    <img
+                      src={morphProduct.imageUrl}
+                      alt={morphProduct.title}
+                      className="w-8 h-8 rounded-lg object-cover border border-[#C6A46B]/50 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-serif-luxury font-semibold text-[#252E17] truncate leading-tight">
+                        {morphProduct.title}
+                      </p>
+                      <p className="text-[11px] font-semibold text-[#39451F] leading-tight">
+                        {morphProduct.priceLabel}
+                      </p>
+                    </div>
+                  </motion.button>
+                ) : null}
+              </AnimatePresence>
+              <Link
+                to="/"
+                aria-label="Mrida Living India Home"
+                className={`shrink-0 min-w-0 ${morphVisible && morphProduct ? 'hidden lg:block' : 'block'}`}
+              >
+                <LotusLogo fullName={location.pathname === '/'} />
+              </Link>
+            </div>
           </div>
 
           {/* Premium Animated Desktop Pill Navigation */}
@@ -195,7 +257,10 @@ export function StorefrontLayout() {
             <motion.button
               whileHover={{ scale: 1.06 }}
               whileTap={{ scale: 0.94 }}
-              onClick={() => setSearchOpen((v) => !v)}
+              onClick={() => {
+                triggerHaptic(8)
+                setSearchOpen(true)
+              }}
               className="w-9 h-9 rounded-full flex items-center justify-center text-[#29251F] hover:bg-[#EDE2D2]/60 hover:text-[#39451F] transition"
               aria-label="Search products"
             >
@@ -220,9 +285,13 @@ export function StorefrontLayout() {
               </Link>
             </motion.div>
             <motion.button
+              data-bag-target="desktop"
               whileHover={{ scale: 1.06 }}
               whileTap={{ scale: 0.94 }}
-              onClick={openDrawer}
+              onClick={() => {
+                triggerHaptic(8)
+                openDrawer()
+              }}
               className="relative w-9 h-9 rounded-full flex items-center justify-center text-[#29251F] hover:bg-[#EDE2D2]/60 hover:text-[#39451F] transition"
               aria-label="Open shopping bag"
             >
@@ -241,44 +310,12 @@ export function StorefrontLayout() {
             </motion.button>
           </div>
         </div>
-
-        {/* Animated Search Bar Dropdown */}
-        <AnimatePresence>
-          {searchOpen && (
-            <motion.form
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25 }}
-              onSubmit={handleSearch}
-              className="border-t border-[#E8DFCE] bg-white/95 backdrop-blur-md overflow-hidden"
-            >
-              <div className="luxury-container py-3.5 flex items-center gap-3">
-                <Search className="w-4 h-4 text-[#929D79]" />
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search wedding hampers, bridesmaid boxes, scented candles, return gifts..."
-                  className="flex-1 bg-transparent text-sm focus:outline-none"
-                  autoFocus
-                />
-                <button
-                  type="submit"
-                  className="rounded-full bg-[#39451F] hover:bg-[#252E17] text-[#FAF6ED] px-5 py-1.5 text-xs font-medium transition"
-                >
-                  Search
-                </button>
-                <button type="button" onClick={() => setSearchOpen(false)} className="p-1 text-[#6B645A]">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </motion.form>
-          )}
-        </AnimatePresence>
       </header>
 
-      {/* Ultra-Premium Animated Mobile Navigation Drawer */}
+      {/* Frosted Glass Spotlight Search Modal */}
+      <SpotlightSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+
+      {/* Ultra-Premium Animated Mobile Navigation Drawer (Swipe Left to Close) */}
       <AnimatePresence>
         {mobileOpen && (
           <>
@@ -295,6 +332,15 @@ export function StorefrontLayout() {
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+              drag="x"
+              dragConstraints={{ left: -340, right: 0 }}
+              dragElastic={{ left: 0.12, right: 0.04 }}
+              onDragEnd={(_, info) => {
+                if (info.offset.x < -85 || info.velocity.x < -450) {
+                  triggerHaptic(8)
+                  setMobileOpen(false)
+                }
+              }}
               className="fixed left-0 top-0 bottom-0 w-[330px] max-w-[88vw] bg-[#FAF6ED] z-50 flex flex-col lg:hidden shadow-2xl border-r border-[#C6A46B]/30 overflow-hidden"
             >
               {/* Luxury Dark Olive Drawer Header */}
@@ -415,12 +461,26 @@ export function StorefrontLayout() {
       </AnimatePresence>
 
       <main className="flex-1">
-        <Outlet />
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <Outlet />
+          </motion.div>
+        </AnimatePresence>
       </main>
 
       {/* Luxury Footer (Public Only — No Admin Link) */}
-      <footer style={{ backgroundColor: 'var(--color-forest)', color: 'var(--color-ivory)' }} className="mt-20">
-        <div className="luxury-container py-16 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
+      <footer
+        style={{ backgroundColor: 'var(--color-forest)', color: 'var(--color-ivory)' }}
+        className={`relative overflow-hidden mt-20 ${showMobileDock ? 'pb-20 lg:pb-0' : ''}`}
+      >
+        <CandlelightMotes count={8} />
+        <div className="luxury-container relative z-10 py-16 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
           <div>
             <LotusLogo light fullName={location.pathname === '/'} />
             <p className="mt-4 text-sm text-[#EDE2D2]/80 leading-relaxed">
@@ -499,12 +559,12 @@ export function StorefrontLayout() {
             </div>
           </div>
         </div>
-        <div className="border-t border-white/10 py-5 text-center text-xs text-[#929D79]">
+        <div className="relative z-10 border-t border-white/10 py-5 text-center text-xs text-[#929D79]">
           © {new Date().getFullYear()} {settings?.brand_name || 'Mrida Living India'}. All rights reserved.
         </div>
       </footer>
 
-      {/* Floating WhatsApp Concierge Button with Subtle Pulse */}
+      {/* Floating WhatsApp Concierge Button (hidden on mobile when Bottom Dock includes Chat) */}
       <motion.a
         whileHover={{ scale: 1.08 }}
         whileTap={{ scale: 0.94 }}
@@ -512,10 +572,24 @@ export function StorefrontLayout() {
         target="_blank"
         rel="noreferrer"
         aria-label="Chat on WhatsApp"
-        className="fixed bottom-6 right-6 z-40 w-13 h-13 rounded-full bg-[#39451F] text-[#FAF6ED] border border-[#C6A46B] shadow-xl flex items-center justify-center hover:bg-[#252E17] transition"
+        className={`fixed right-5 sm:right-6 z-40 w-13 h-13 rounded-full bg-[#39451F] text-[#FAF6ED] border border-[#C6A46B] shadow-xl items-center justify-center hover:bg-[#252E17] transition-all ${
+          showMobileDock ? 'hidden lg:flex bottom-6' : hasMobileStickyBar ? 'flex bottom-24 lg:bottom-6' : 'flex bottom-6'
+        }`}
       >
         <MessageCircle className="w-6 h-6" />
       </motion.a>
+
+      <BackToTopButton lifted={hasMobileStickyBar || (showMobileDock && dockVisible)} />
+
+      {showMobileDock && (
+        <MobileBottomDock
+          pathname={location.pathname}
+          cartCount={cartCount}
+          onOpenBag={openDrawer}
+          waUrl={`https://wa.me/${waNumber}?text=${encodeURIComponent('Hello Mrida Living India, I would love to enquire about luxury gift hampers.')}`}
+          visible={dockVisible}
+        />
+      )}
 
       <ToastContainer />
       <CartDrawer />

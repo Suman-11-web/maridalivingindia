@@ -4,6 +4,9 @@ import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
+  Expand,
   Gift,
   Heart,
   MapPin,
@@ -14,12 +17,21 @@ import {
   ShoppingBag,
   Sparkles,
   Truck,
+  X,
 } from 'lucide-react'
 import { apiRequest, formatINR, resolveMediaUrl } from '../services/api'
 import type { Product } from '../types'
 import { useCartStore } from '../stores/cartStore'
 import { useWishlistStore } from '../stores/wishlistStore'
 import { ProductCard } from '../components/ProductCard'
+import { NativeShareButton, ProductDetailSkeleton, triggerHaptic } from '../components/LuxuryUI'
+import {
+  CalligraphyNotePreview,
+  RibbonSwatchPreview,
+  useFlyToBagStore,
+  useMobileProductHeaderStore,
+} from '../components/EpicLuxuryUI'
+import { useToastStore } from '../components/ToastContainer'
 import { buildBreadcrumbJsonLd, SITE_URL, toAbsoluteUrl, usePageSEO, useSiteSettings } from '../hooks/useSiteSettings'
 
 export function ProductDetailPage() {
@@ -28,6 +40,10 @@ export function ProductDetailPage() {
   const addItem = useCartStore((s) => s.addItem)
   const closeDrawer = useCartStore((s) => s.closeDrawer)
   const { toggle, has } = useWishlistStore()
+  const pushToast = useToastStore((s) => s.push)
+  const launchFly = useFlyToBagStore((s) => s.launch)
+  const setProductHeader = useMobileProductHeaderStore((s) => s.setProductHeader)
+  const clearProductHeader = useMobileProductHeaderStore((s) => s.clearProductHeader)
   const { data: siteData } = useSiteSettings()
 
   const { data: product, isLoading, error } = useQuery<Product>({
@@ -98,6 +114,10 @@ export function ProductDetailPage() {
   )
 
   const [selectedImageIdx, setSelectedImageIdx] = useState(0)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
+  const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50 })
+  const [isZooming, setIsZooming] = useState(false)
+  const [touchStartX, setTouchStartX] = useState<number | null>(null)
   const [selectedVariantId, setSelectedVariantId] = useState<number | undefined>()
   const [selectedPackagingId, setSelectedPackagingId] = useState<number | undefined>()
   const [giftMessage, setGiftMessage] = useState('')
@@ -108,9 +128,50 @@ export function ProductDetailPage() {
 
   useEffect(() => {
     setSelectedImageIdx(0)
+    setLightboxOpen(false)
     setQuantity(1)
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
   }, [slug])
+
+  useEffect(() => {
+    if (!product) {
+      clearProductHeader()
+      return
+    }
+    const activeVar = product.variants?.find((v) => v.id === selectedVariantId) || product.variants?.[0]
+    const isQuote = Boolean(product.is_quotation_only || (!activeVar && !product.effective_price))
+    const activePkg = product.packaging_options?.find((p) => p.id === selectedPackagingId) || product.packaging_options?.[0]
+    const uPrice = isQuote ? 0 : parseFloat((activeVar ? activeVar.effective_price : product.effective_price) || '0')
+    const pPrice = activePkg ? parseFloat(activePkg.price) : 0
+    const firstImg = product.images?.length
+      ? resolveMediaUrl(product.images[0].url)
+      : resolveMediaUrl(product.primary_image)
+    const info = {
+      title: product.title,
+      priceLabel: isQuote ? 'Pricing on Request' : formatINR(uPrice + pPrice),
+      imageUrl: firstImg,
+    }
+    const onScroll = () => {
+      setProductHeader(info, window.scrollY > 360)
+    }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      clearProductHeader()
+    }
+  }, [product, selectedVariantId, selectedPackagingId, setProductHeader, clearProductHeader])
+
+  useEffect(() => {
+    if (!lightboxOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false)
+      if (e.key === 'ArrowRight') setSelectedImageIdx((i) => (i + 1) % Math.max(1, product?.images?.length || 1))
+      if (e.key === 'ArrowLeft') setSelectedImageIdx((i) => (i - 1 + Math.max(1, product?.images?.length || 1)) % Math.max(1, product?.images?.length || 1))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [lightboxOpen, product?.images?.length])
 
   const parsedDescription = useMemo(() => {
     const raw = (product?.description || '').trim()
@@ -126,16 +187,7 @@ export function ProductDetailPage() {
   }, [product?.description])
 
   if (isLoading) {
-    return (
-      <div className="luxury-container py-16 grid grid-cols-1 lg:grid-cols-2 gap-12">
-        <div className="aspect-[4/3] bg-white/80 rounded-3xl animate-pulse border border-[#E8DFCE]" />
-        <div className="space-y-4">
-          <div className="h-10 bg-white/80 rounded-2xl animate-pulse w-3/4" />
-          <div className="h-6 bg-white/80 rounded-xl animate-pulse w-1/3" />
-          <div className="h-40 bg-white/80 rounded-2xl animate-pulse" />
-        </div>
-      </div>
-    )
+    return <ProductDetailSkeleton />
   }
 
   if (error || !product) {
@@ -196,7 +248,7 @@ export function ProductDetailPage() {
   const waNumber = rawWa && rawWa !== '919845000000' ? rawWa : '916360746618'
 
   return (
-    <div className="luxury-container py-8 sm:py-12">
+    <div className="luxury-container pt-8 pb-28 sm:pt-12 lg:pb-12">
       {/* Breadcrumb */}
       <nav className="inline-flex flex-wrap items-center gap-1.5 text-xs text-[#6B645A] mb-7 bg-white/80 border border-[#E8DFCE] rounded-full px-4 py-1.5">
         <Link to="/" className="hover:text-[#39451F] transition">Home</Link>
@@ -214,7 +266,35 @@ export function ProductDetailPage() {
           transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
           className="lg:col-span-6 lg:sticky lg:top-28"
         >
-          <div className="group relative aspect-[4/3] overflow-hidden bg-white border border-[#E8DFCE] rounded-3xl shadow-[0_20px_50px_rgba(37,46,23,0.08)]">
+          <div
+            onClick={() => {
+              setIsZooming(false)
+              setLightboxOpen(true)
+            }}
+            onPointerEnter={(e) => {
+              if (e.pointerType === 'mouse') setIsZooming(true)
+            }}
+            onPointerLeave={() => setIsZooming(false)}
+            onPointerMove={(e) => {
+              if (e.pointerType !== 'mouse') return
+              const rect = e.currentTarget.getBoundingClientRect()
+              const x = ((e.clientX - rect.left) / rect.width) * 100
+              const y = ((e.clientY - rect.top) / rect.height) * 100
+              setZoomOrigin({ x, y })
+            }}
+            onTouchStart={(e) => setTouchStartX(e.changedTouches[0]?.clientX ?? null)}
+            onTouchEnd={(e) => {
+              if (touchStartX === null || images.length <= 1) return
+              const delta = (e.changedTouches[0]?.clientX ?? touchStartX) - touchStartX
+              if (Math.abs(delta) > 40) {
+                setSelectedImageIdx((i) =>
+                  delta < 0 ? (i + 1) % images.length : (i - 1 + images.length) % images.length
+                )
+              }
+              setTouchStartX(null)
+            }}
+            className="group relative aspect-[4/3] overflow-hidden bg-white border border-[#E8DFCE] rounded-3xl shadow-[0_20px_50px_rgba(37,46,23,0.08)] cursor-zoom-in"
+          >
             <AnimatePresence mode="wait">
               <motion.img
                 key={images[selectedImageIdx]?.url}
@@ -225,33 +305,69 @@ export function ProductDetailPage() {
                 fetchPriority="high"
                 decoding="async"
                 initial={{ opacity: 0, scale: 1.03 }}
-                animate={{ opacity: 1, scale: 1 }}
+                animate={{ opacity: 1, scale: isZooming ? 1.55 : 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.35 }}
-                className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 cursor-zoom-in"
+                transition={{ duration: 0.3 }}
+                style={{ transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%` }}
+                className="w-full h-full object-cover will-change-transform"
               />
             </AnimatePresence>
             {savingsPct > 0 && (
-              <span className="absolute top-4 left-4 rounded-full bg-[#252E17]/90 backdrop-blur-md text-[#FAF6ED] px-3.5 py-1 text-[11px] font-medium tracking-wider uppercase">
+              <span className="absolute top-4 left-4 rounded-full bg-[#252E17]/90 backdrop-blur-md text-[#FAF6ED] px-3.5 py-1 text-[11px] font-medium tracking-wider uppercase pointer-events-none">
                 Save {savingsPct}%
               </span>
             )}
+            {images.length > 1 && (
+              <div className="absolute bottom-4 left-4 flex items-center gap-1.5 rounded-full bg-[#252E17]/75 backdrop-blur-md px-2.5 py-1.5">
+                {images.map((im, idx) => (
+                  <button
+                    key={im.id}
+                    type="button"
+                    aria-label={`View photo ${idx + 1}`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setSelectedImageIdx(idx)
+                    }}
+                    className={`h-1.5 rounded-full transition-all duration-300 ${
+                      selectedImageIdx === idx ? 'w-5 bg-[#E6D0A2]' : 'w-1.5 bg-white/45'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                setIsZooming(false)
+                setLightboxOpen(true)
+              }}
+              aria-label="Inspect full-screen image"
+              className="absolute bottom-4 right-4 inline-flex items-center gap-1.5 rounded-full bg-[#FAF6ED]/90 hover:bg-white backdrop-blur-md border border-[#C6A46B]/50 px-3 py-1.5 text-[11px] font-medium text-[#252E17] shadow-sm transition"
+            >
+              <Expand className="w-3.5 h-3.5 text-[#C6A46B]" /> Zoom
+            </button>
           </div>
 
           {images.length > 1 && (
-            <div className="mt-4 flex gap-3 overflow-x-auto pb-1">
+            <div className="mt-4 flex gap-3 overflow-x-auto pb-1.5">
               {images.map((img, i) => (
                 <motion.button
                   key={img.id}
                   whileTap={{ scale: 0.96 }}
                   onClick={() => setSelectedImageIdx(i)}
-                  className={`w-20 h-20 shrink-0 rounded-2xl border-2 overflow-hidden transition-all ${
-                    selectedImageIdx === i
-                      ? 'border-[#39451F] ring-2 ring-[#C6A46B]/40 shadow-sm'
-                      : 'border-[#E8DFCE] opacity-75 hover:opacity-100'
+                  className={`relative w-20 h-20 shrink-0 rounded-2xl overflow-hidden transition-all ${
+                    selectedImageIdx === i ? 'opacity-100 shadow-sm' : 'opacity-70 hover:opacity-100'
                   }`}
                 >
                   <img src={img.url} alt={img.alt_text || product.title} width={80} height={80} loading="lazy" decoding="async" className="w-full h-full object-cover" />
+                  {selectedImageIdx === i && (
+                    <motion.span
+                      layoutId="pdp-thumb-ring"
+                      transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                      className="absolute inset-0 rounded-2xl border-2 border-[#39451F] ring-2 ring-inset ring-[#C6A46B]/60 pointer-events-none"
+                    />
+                  )}
                 </motion.button>
               ))}
             </div>
@@ -286,18 +402,29 @@ export function ProductDetailPage() {
           <div className="bg-white/95 border border-[#E8DFCE] rounded-3xl p-6 sm:p-8 shadow-[0_14px_40px_rgba(37,46,23,0.05)]">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[11px] tracking-[0.24em] uppercase text-[#C6A46B] font-semibold">{product.category_name}</p>
-              <motion.button
-                whileTap={{ scale: 0.92 }}
-                onClick={() => toggle(product.id)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs border transition ${
-                  has(product.id)
-                    ? 'bg-[#FAF6ED] border-[#C6A46B] text-[#252E17]'
-                    : 'bg-white border-[#E8DFCE] text-[#6B645A] hover:border-[#39451F]'
-                }`}
-              >
-                <Heart className={`w-3.5 h-3.5 ${has(product.id) ? 'fill-[#C6A46B] text-[#C6A46B]' : ''}`} />
-                {has(product.id) ? 'Saved' : 'Save'}
-              </motion.button>
+              <div className="flex items-center gap-2">
+                <NativeShareButton
+                  title={`${product.title} — Mrida Living India`}
+                  text={`Check out ${product.title} by Mrida Living India`}
+                  className="bg-white border-[#E8DFCE] text-[#6B645A] hover:border-[#39451F]"
+                />
+                <motion.button
+                  whileTap={{ scale: 0.92 }}
+                  onClick={() => {
+                    const wasSaved = has(product.id)
+                    toggle(product.id)
+                    pushToast(wasSaved ? 'Removed from wishlist' : 'Saved to wishlist')
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs border transition ${
+                    has(product.id)
+                      ? 'bg-[#FAF6ED] border-[#C6A46B] text-[#252E17]'
+                      : 'bg-white border-[#E8DFCE] text-[#6B645A] hover:border-[#39451F]'
+                  }`}
+                >
+                  <Heart className={`w-3.5 h-3.5 ${has(product.id) ? 'fill-[#C6A46B] text-[#C6A46B]' : ''}`} />
+                  {has(product.id) ? 'Saved' : 'Save'}
+                </motion.button>
+              </div>
             </div>
 
             <h1 className="font-serif-luxury text-3xl sm:text-5xl text-[#252E17] mt-2 leading-tight">
@@ -393,7 +520,10 @@ export function ProductDetailPage() {
                       <button
                         key={pkg.id}
                         type="button"
-                        onClick={() => setSelectedPackagingId(pkg.id)}
+                        onClick={() => {
+                          triggerHaptic(8)
+                          setSelectedPackagingId(pkg.id)
+                        }}
                         className={`p-3.5 rounded-2xl border text-left transition ${
                           isSel
                             ? 'border-[#39451F] bg-[#FAF6ED] ring-1 ring-[#39451F]'
@@ -408,6 +538,14 @@ export function ProductDetailPage() {
                     )
                   })}
                 </div>
+                {activePackaging && (
+                  <div className="mt-3">
+                    <RibbonSwatchPreview
+                      ribbonLabel={activePackaging.name}
+                      wrapLabel={parseFloat(activePackaging.price) > 0 ? `+${formatINR(activePackaging.price)}` : 'Complimentary'}
+                    />
+                  </div>
+                )}
               </div>
             )}
 
@@ -425,6 +563,11 @@ export function ProductDetailPage() {
                   placeholder="Write a note to be printed on our botanical keepsake card..."
                   className="w-full rounded-2xl bg-[#FAF6ED]/50 border border-[#E8DFCE] px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-[#39451F] transition"
                 />
+                {giftMessage.trim().length > 0 && (
+                  <div className="mt-3">
+                    <CalligraphyNotePreview message={giftMessage} occasion={product.category_name} />
+                  </div>
+                )}
               </div>
             )}
 
@@ -462,7 +605,12 @@ export function ProductDetailPage() {
                   whileHover={{ y: -1 }}
                   whileTap={{ scale: 0.98 }}
                   disabled={availableStock <= 0}
-                  onClick={() => addItem(buildCartPayload())}
+                  onClick={(e) => {
+                    triggerHaptic(14)
+                    launchFly(images[0]?.url || product.primary_image, e.currentTarget)
+                    addItem(buildCartPayload())
+                    pushToast(`Added "${product.title}" to your bag`)
+                  }}
                   className="flex-1 min-w-[170px] btn-olive rounded-full py-3.5 px-6 text-xs font-medium tracking-[0.18em] uppercase inline-flex items-center justify-center gap-2 shadow-md disabled:opacity-40"
                 >
                   <ShoppingBag className="w-4 h-4" /> Add to Bag
@@ -542,12 +690,19 @@ export function ProductDetailPage() {
               <h2 className="font-serif-luxury text-2xl text-[#252E17] mb-3">What’s Inside This Hamper</h2>
               <ul className="space-y-2.5">
                 {product.whats_included.map((item, i) => (
-                  <li key={i} className="flex items-start gap-2.5 text-sm text-[#5A534A]">
+                  <motion.li
+                    key={i}
+                    initial={{ opacity: 0, x: -10 }}
+                    whileInView={{ opacity: 1, x: 0 }}
+                    viewport={{ once: true, amount: 0.3 }}
+                    transition={{ delay: i * 0.05, duration: 0.35 }}
+                    className="flex items-start gap-2.5 text-sm text-[#5A534A]"
+                  >
                     <span className="w-5 h-5 rounded-full bg-[#FAF6ED] border border-[#C6A46B]/40 flex items-center justify-center shrink-0 mt-0.5">
                       <Check className="w-3 h-3 text-[#C6A46B]" />
                     </span>
                     <span>{item}</span>
-                  </li>
+                  </motion.li>
                 ))}
               </ul>
             </div>
@@ -567,6 +722,115 @@ export function ProductDetailPage() {
           </div>
         </section>
       )}
+
+      {/* Full-Screen Luxury Image Lightbox Viewer */}
+      <AnimatePresence>
+        {lightboxOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setLightboxOpen(false)}
+            className="fixed inset-0 z-[70] bg-[#161C0E]/92 backdrop-blur-md flex items-center justify-center p-4 sm:p-8"
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(false)}
+              aria-label="Close lightbox"
+              className="absolute top-5 right-5 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 border border-[#C6A46B]/40 text-[#FAF6ED] flex items-center justify-center transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            {images.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setSelectedImageIdx((i) => (i - 1 + images.length) % images.length)
+                  }}
+                  aria-label="Previous image"
+                  className="absolute left-4 sm:left-8 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 border border-[#C6A46B]/40 text-[#FAF6ED] flex items-center justify-center transition"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setSelectedImageIdx((i) => (i + 1) % images.length)
+                  }}
+                  aria-label="Next image"
+                  className="absolute right-4 sm:right-8 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 border border-[#C6A46B]/40 text-[#FAF6ED] flex items-center justify-center transition"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.94, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              onTouchStart={(e) => setTouchStartX(e.changedTouches[0]?.clientX ?? null)}
+              onTouchEnd={(e) => {
+                if (touchStartX === null || images.length <= 1) return
+                const delta = (e.changedTouches[0]?.clientX ?? touchStartX) - touchStartX
+                if (Math.abs(delta) > 40) {
+                  setSelectedImageIdx((i) =>
+                    delta < 0 ? (i + 1) % images.length : (i - 1 + images.length) % images.length
+                  )
+                }
+                setTouchStartX(null)
+              }}
+              className="max-w-4xl w-full flex flex-col items-center gap-4"
+            >
+              <img
+                src={images[selectedImageIdx]?.url}
+                alt={images[selectedImageIdx]?.alt_text || product.title}
+                className="max-h-[78vh] w-auto rounded-2xl object-contain border border-[#C6A46B]/30 shadow-2xl select-none"
+              />
+              <p className="text-xs tracking-[0.2em] uppercase text-[#E6D0A2]">
+                {product.title} · {selectedImageIdx + 1} / {images.length}
+              </p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Polished Mobile Sticky Bottom Buy Bar */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF6ED]/94 backdrop-blur-xl border-t border-[#C6A46B]/45 px-4 py-3 shadow-[0_-12px_30px_rgba(37,46,23,0.14)]">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] text-[#6B645A] truncate">{product.title}</p>
+            <p className="font-serif-luxury text-xl font-semibold text-[#252E17] leading-tight">
+              {isQuotationOnly ? 'Pricing on Request' : formatINR((unitPrice + pkgPrice) * quantity)}
+            </p>
+          </div>
+          {isQuotationOnly ? (
+            <Link
+              to={product.catalogue_segment === 'CORPORATE' ? '/corporate-gifting' : '/wedding-gifting'}
+              className="btn-olive rounded-full px-5 py-3 text-xs font-semibold uppercase tracking-wider shrink-0"
+            >
+              Request Quote
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled={availableStock <= 0}
+              onClick={(e) => {
+                triggerHaptic(14)
+                launchFly(images[0]?.url || product.primary_image, e.currentTarget)
+                addItem(buildCartPayload())
+                pushToast(`Added "${product.title}" to your bag`)
+              }}
+              className="btn-olive rounded-full px-5 py-3 text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 shrink-0 disabled:opacity-40"
+            >
+              <ShoppingBag className="w-3.5 h-3.5" /> Add to Bag
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
