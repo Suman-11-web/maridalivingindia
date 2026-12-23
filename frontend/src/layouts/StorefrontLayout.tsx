@@ -449,6 +449,7 @@ export function StorefrontLayout() {
             <h3 className="font-serif-luxury text-xl text-[#C6A46B] mb-4">Concierge &amp; Policies</h3>
             <ul className="space-y-2.5 text-sm text-[#EDE2D2]/85">
               <li><Link to="/track-order" className="hover:text-[#C6A46B] transition">Track Your Order</Link></li>
+              <li><Link to="/feedback" className="hover:text-[#C6A46B] transition">Customer Feedback</Link></li>
               <li><Link to="/wedding-gifting" className="hover:text-[#C6A46B] transition">Wedding Bulk Enquiries</Link></li>
               <li><Link to="/corporate-gifting" className="hover:text-[#C6A46B] transition">Corporate Bulk Enquiries</Link></li>
               <li><Link to="/faq" className="hover:text-[#C6A46B] transition">FAQs</Link></li>
