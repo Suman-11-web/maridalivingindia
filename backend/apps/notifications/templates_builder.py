@@ -337,6 +337,36 @@ def build_contact_enquiry_email(enquiry) -> tuple[str, str, str, str]:
     return ref, subject, html_body, text_body
 
 
+def build_customer_feedback_email(feedback) -> tuple[str, str, str, str]:
+    ref = f"FB-{feedback.id:05d}"
+    base_url = get_frontend_base_url()
+    admin_url = f"{base_url}/admin/feedback"
+    stars = "★" * int(feedback.rating) + "☆" * (5 - int(feedback.rating))
+    category_label = feedback.get_category_display()
+    subject = f"[{ref}] New Customer Feedback ({feedback.rating}/5 ★) — {feedback.customer_name}"
+    rows = [
+        ("Feedback Reference", ref),
+        ("Customer Name", feedback.customer_name),
+        ("Phone Number", feedback.phone or "Not provided"),
+        ("Overall Rating", f"{stars} ({feedback.rating} / 5)"),
+        ("Category", category_label),
+        ("Visibility", "Private (Admin Only — publish anytime from Admin Dashboard)"),
+        ("Submitted At", _fmt_dt(feedback.created_at)),
+    ]
+    html_body, text_body = _render_branded_email(
+        eyebrow="Customer Feedback",
+        title=f"New {feedback.rating}-Star Feedback · {ref}",
+        intro="A customer has submitted new feedback on Mrida Living India. It is private by default; you can review or publish it to the website from your Admin Dashboard.",
+        rows=rows,
+        message_block_title="Customer Feedback & Suggestions",
+        message_block_body=feedback.message,
+        cta_label="Open Customer Feedback in Admin",
+        cta_url=admin_url,
+        footer_note="Manage or publish customer feedback anytime in Admin Studio -> Customer Feedback.",
+    )
+    return ref, subject, html_body, text_body
+
+
 def build_merchant_order_email(order, event_type: str, extra: dict | None = None) -> tuple[str, str, str]:
     extra = extra or {}
     base_url = get_frontend_base_url()

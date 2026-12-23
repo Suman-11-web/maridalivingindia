@@ -24,6 +24,7 @@ from apps.notifications.models import EmailNotificationLog, EmailNotificationSet
 from apps.notifications.templates_builder import (
     build_contact_enquiry_email,
     build_corporate_enquiry_email,
+    build_customer_feedback_email,
     build_customer_order_email,
     build_low_stock_email,
     build_merchant_order_email,
@@ -313,6 +314,30 @@ def notify_contact_enquiry(enquiry) -> EmailNotificationLog | None:
         return None
 
 
+def notify_customer_feedback(feedback) -> EmailNotificationLog | None:
+    try:
+        cfg = EmailNotificationSettings.get_solo()
+        if not cfg.enabled or not cfg.notify_customer_feedback:
+            return None
+        ref, subject, html_body, text_body = build_customer_feedback_email(feedback)
+        return _dispatch_notification(
+            notification_type="CUSTOMER_FEEDBACK",
+            audience="MERCHANT",
+            dedupe_key=f"customer_feedback:{feedback.id}",
+            reference_code=ref,
+            recipients=cfg.get_business_recipients(),
+            subject=subject,
+            reply_to=cfg.reply_to_email,
+            html_body=html_body,
+            text_body=text_body,
+            context_snapshot={"entity_type": "customer_feedback", "entity_id": feedback.id},
+            cfg=cfg,
+        )
+    except Exception:
+        logger.exception("Unexpected error dispatching customer feedback notification #%s", getattr(feedback, "id", "?"))
+        return None
+
+
 # ---------------------------------------------------------------------------
 # Optional Order, Payment, Shipping & Inventory Dispatchers (all off by default)
 # ---------------------------------------------------------------------------
@@ -534,6 +559,14 @@ def retry_notification_log(log_entry: EmailNotificationLog) -> tuple[bool, str, 
         if not obj:
             return False, "DELIVERY_FAILED", "Related contact enquiry no longer exists."
         _, _, html_body, text_body = build_contact_enquiry_email(obj)
+        recipients = cfg.get_business_recipients()
+    elif entity_type == "customer_feedback":
+        from apps.enquiries.models import CustomerFeedback
+
+        obj = CustomerFeedback.objects.filter(pk=entity_id).first()
+        if not obj:
+            return False, "DELIVERY_FAILED", "Related customer feedback no longer exists."
+        _, _, html_body, text_body = build_customer_feedback_email(obj)
         recipients = cfg.get_business_recipients()
     elif entity_type == "order":
         from apps.orders.models import Order

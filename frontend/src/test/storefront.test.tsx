@@ -411,6 +411,7 @@ describe('Mrida Living India — Frontend Unit & Component Suite', () => {
       notify_corporate_enquiries: true,
       notify_event_hospitality_enquiries: true,
       notify_contact_enquiries: true,
+      notify_customer_feedback: true,
       notify_merchant_new_order: false,
       notify_merchant_utr_submitted: false,
       notify_merchant_low_stock: false,
@@ -551,6 +552,7 @@ describe('Mrida Living India — Frontend Unit & Component Suite', () => {
               summary: {
                 total_count: 2,
                 filtered_count: 2,
+                public_count: 1,
                 average_rating: 4.5,
                 rating_breakdown: { '1': 0, '2': 0, '3': 0, '4': 1, '5': 1 },
               },
@@ -563,6 +565,7 @@ describe('Mrida Living India — Frontend Unit & Component Suite', () => {
                   category: 'PRODUCT',
                   category_label: 'Product',
                   message: 'Beautifully curated bridesmaid hampers with lovely packaging.',
+                  is_public: true,
                   created_at: '2026-12-23T10:00:00Z',
                 },
                 {
@@ -573,6 +576,7 @@ describe('Mrida Living India — Frontend Unit & Component Suite', () => {
                   category: 'DELIVERY',
                   category_label: 'Delivery',
                   message: 'Fast Bengaluru delivery and neat protective wrapping.',
+                  is_public: false,
                   created_at: '2026-12-23T11:00:00Z',
                 },
               ],
@@ -591,6 +595,8 @@ describe('Mrida Living India — Frontend Unit & Component Suite', () => {
       expect(screen.getByText('Ananya Rao')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /Copy Link/i })).toBeInTheDocument()
       expect(screen.getByRole('link', { name: /Share via WhatsApp/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Publish/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Hide/i })).toBeInTheDocument()
     })
   })
 })

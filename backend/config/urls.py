@@ -54,6 +54,7 @@ from apps.enquiries.views import (
     PublicContactCreateView,
     PublicCorporateEnquiryCreateView,
     PublicCustomerFeedbackCreateView,
+    PublicCustomerFeedbackListView,
     PublicWeddingEnquiryCreateView,
 )
 from apps.hampers.views import (
@@ -165,6 +166,7 @@ api_v1_patterns = [
     path("enquiries/wedding/", PublicWeddingEnquiryCreateView.as_view(), name="public-wedding-enquiry"),
     path("contact/", PublicContactCreateView.as_view(), name="public-contact"),
     path("feedback/", PublicCustomerFeedbackCreateView.as_view(), name="public-feedback"),
+    path("feedback/public/", PublicCustomerFeedbackListView.as_view(), name="public-feedback-list"),
 
     path("admin/auth/csrf/", AdminCSRFTokenView.as_view(), name="admin-auth-csrf"),
     path("admin/auth/login/", AdminLoginView.as_view(), name="admin-auth-login"),

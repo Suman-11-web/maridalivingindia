@@ -1,9 +1,28 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { ArrowRight, CheckCircle2, Heart, Loader2, Send, Sparkles, Star } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Heart, Loader2, Quote, Send, Sparkles, Star } from 'lucide-react'
 import { apiRequest } from '../services/api'
 import { buildBreadcrumbJsonLd, SITE_URL, usePageSEO } from '../hooks/useSiteSettings'
+
+interface PublicFeedbackReview {
+  id: number
+  customer_name: string
+  rating: number
+  category: string
+  category_label: string
+  message: string
+  created_at: string
+}
+
+interface PublicFeedbackResponse {
+  summary: {
+    total_count: number
+    average_rating: number
+  }
+  results: PublicFeedbackReview[]
+}
 
 const FEEDBACK_CATEGORIES = [
   { value: 'PRODUCT', label: 'Product' },
@@ -63,6 +82,14 @@ export function FeedbackPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [submitted, setSubmitted] = useState<{ customer_name: string; rating: number; category_label: string } | null>(null)
+
+  const { data: publicFeedback } = useQuery<PublicFeedbackResponse>({
+    queryKey: ['public-approved-feedback'],
+    queryFn: () => apiRequest('/feedback/public/'),
+    retry: false,
+    staleTime: 60_000,
+  })
+  const approvedReviews = publicFeedback?.results || []
 
   const activeRating = hoverRating || rating
 
@@ -385,6 +412,70 @@ export function FeedbackPage() {
             </form>
           )}
         </motion.div>
+
+        {/* Published Customer Reviews (only shown when admin has published reviews) */}
+        {approvedReviews.length > 0 && (
+          <section aria-labelledby="customer-reviews-heading" className="mt-12 sm:mt-16 space-y-6">
+            <div className="text-center space-y-2">
+              <p className="text-[11px] uppercase tracking-[0.26em] text-[#C6A46B] font-semibold">
+                Verified Customer Reviews
+              </p>
+              <h2 id="customer-reviews-heading" className="font-serif-luxury text-2xl sm:text-4xl text-[#252E17]">
+                What Our Customers Say
+              </h2>
+              {publicFeedback?.summary && publicFeedback.summary.total_count > 0 && (
+                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white border border-[#E8DFCE] text-xs text-[#252E17]">
+                  <Star className="w-3.5 h-3.5 fill-[#C6A46B] text-[#C6A46B]" />
+                  <span className="font-semibold">{publicFeedback.summary.average_rating.toFixed(1)} / 5.0</span>
+                  <span className="text-[#6B645A]">
+                    · {publicFeedback.summary.total_count}{' '}
+                    {publicFeedback.summary.total_count === 1 ? 'review' : 'reviews'}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {approvedReviews.map((review) => (
+                <article
+                  key={review.id}
+                  className="bg-white border border-[#E8DFCE] rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-[0_8px_24px_rgba(37,46,23,0.04)]"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-0.5" aria-label={`${review.rating} out of 5 stars`}>
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Star
+                            key={s}
+                            className={`w-3.5 h-3.5 ${
+                              s <= review.rating ? 'fill-[#C6A46B] text-[#C6A46B]' : 'text-[#DDD3C3]'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-[#FAF6ED] border border-[#E8DFCE] text-[#6B645A]">
+                        {review.category_label}
+                      </span>
+                    </div>
+                    <p className="text-sm text-[#252E17] leading-relaxed whitespace-pre-line">
+                      <Quote className="w-3.5 h-3.5 text-[#C6A46B] inline-block mr-1.5 -mt-1" />
+                      {review.message}
+                    </p>
+                  </div>
+                  <div className="pt-3 border-t border-[#F2EAE0] flex items-center justify-between text-xs">
+                    <span className="font-semibold text-[#252E17]">{review.customer_name}</span>
+                    <span className="text-[11px] text-[#929D79]">
+                      {new Date(review.created_at).toLocaleDateString('en-IN', {
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   )

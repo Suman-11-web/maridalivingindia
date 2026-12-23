@@ -23,6 +23,7 @@ interface EmailSettingsData {
   notify_corporate_enquiries: boolean
   notify_event_hospitality_enquiries: boolean
   notify_contact_enquiries: boolean
+  notify_customer_feedback: boolean
   notify_merchant_new_order: boolean
   notify_merchant_utr_submitted: boolean
   notify_merchant_low_stock: boolean
@@ -157,6 +158,7 @@ export function AdminNotificationsPage() {
         notify_corporate_enquiries: settings.notify_corporate_enquiries,
         notify_event_hospitality_enquiries: settings.notify_event_hospitality_enquiries,
         notify_contact_enquiries: settings.notify_contact_enquiries,
+        notify_customer_feedback: settings.notify_customer_feedback,
         notify_merchant_new_order: settings.notify_merchant_new_order,
         notify_merchant_utr_submitted: settings.notify_merchant_utr_submitted,
         notify_merchant_low_stock: settings.notify_merchant_low_stock,
@@ -595,6 +597,7 @@ export function AdminNotificationsPage() {
                 { key: 'notify_corporate_enquiries', label: 'Corporate Bulk Enquiries', desc: 'Includes company name, quantity, budget, logo & packaging details.' },
                 { key: 'notify_event_hospitality_enquiries', label: 'Event & Hospitality Enquiries (Future)', desc: 'Automatically ready when the third gifting segment is published.' },
                 { key: 'notify_contact_enquiries', label: 'General Contact Enquiries', desc: 'Messages submitted from the public Contact page.' },
+                { key: 'notify_customer_feedback', label: 'Customer Feedback Alerts', desc: 'Instant email alert whenever a customer submits feedback on /feedback/.' },
               ].map((item) => (
                 <label key={item.key} className="flex items-start gap-3 p-3.5 rounded-xl border border-[#EDE2D2] hover:border-[#C6A46B] cursor-pointer">
                   <input
@@ -730,6 +733,7 @@ export function AdminNotificationsPage() {
               <option value="CORPORATE_ENQUIRY">Corporate Bulk Enquiry</option>
               <option value="EVENT_HOSPITALITY_ENQUIRY">Event &amp; Hospitality Enquiry</option>
               <option value="CONTACT_ENQUIRY">Contact Enquiry</option>
+              <option value="CUSTOMER_FEEDBACK">Customer Feedback</option>
               <option value="MERCHANT_NEW_ORDER">Merchant · New Order</option>
               <option value="MERCHANT_UTR_SUBMITTED">Merchant · UTR Submitted</option>
               <option value="CUSTOMER_ORDER_CONFIRMED">Customer · Order Confirmed</option>

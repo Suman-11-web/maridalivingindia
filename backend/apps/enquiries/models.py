@@ -131,6 +131,7 @@ class CustomerFeedback(models.Model):
     rating = models.PositiveSmallIntegerField(db_index=True)
     category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default="PRODUCT", db_index=True)
     message = models.TextField()
+    is_public = models.BooleanField(default=False, db_index=True)
     submission_hash = models.CharField(max_length=64, db_index=True, blank=True, default="")
     ip_hash = models.CharField(max_length=64, db_index=True, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)

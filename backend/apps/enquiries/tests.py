@@ -1,11 +1,14 @@
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from apps.accounts.models import StaffRole
 from apps.audit.models import AdminActivityLog
 from apps.enquiries.models import CustomerFeedback
+from apps.notifications.crypto import encrypt_secret
+from apps.notifications.models import EmailNotificationLog, EmailNotificationSettings
 
 User = get_user_model()
 
@@ -13,6 +16,7 @@ User = get_user_model()
 class CustomerFeedbackAPITests(TestCase):
     def setUp(self):
         cache.clear()
+        mail.outbox.clear()
         self.client = APIClient()
 
         self.admin = User.objects.create(
@@ -56,6 +60,7 @@ class CustomerFeedbackAPITests(TestCase):
         self.assertEqual(fb.phone, "+91 98765 43210")
         self.assertEqual(fb.rating, 5)
         self.assertEqual(fb.category, "PRODUCT")
+        self.assertFalse(fb.is_public)
         self.assertNotIn("<script>", fb.message)
         self.assertNotIn("<b>", fb.customer_name)
 
@@ -165,6 +170,7 @@ class CustomerFeedbackAPITests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.data["summary"]["total_count"], 2)
         self.assertEqual(res.data["summary"]["average_rating"], 4.0)
+        self.assertEqual(res.data["summary"]["public_count"], 0)
         self.assertEqual(len(res.data["results"]), 2)
 
         # Filter by rating and category
@@ -184,3 +190,74 @@ class CustomerFeedbackAPITests(TestCase):
         after = self.client.get("/api/v1/admin/feedback/")
         self.assertEqual(after.data["summary"]["total_count"], 1)
         self.assertEqual(after.data["summary"]["average_rating"], 5.0)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_feedback_email_notification_and_public_visibility_moderation(self):
+        cfg = EmailNotificationSettings.get_solo()
+        cfg.enabled = True
+        cfg.sender_email = "mridaliving11@gmail.com"
+        cfg.recipient_email = "mridaliving11@gmail.com"
+        cfg.encrypted_app_password = encrypt_secret("abcdefghijklmnop")
+        cfg.notify_customer_feedback = True
+        cfg.save()
+
+        # 1. Submitting feedback triggers instant email alert and stays PRIVATE by default
+        res = self.client.post(
+            "/api/v1/feedback/",
+            {
+                "customer_name": "Divya Menon",
+                "phone": "+91 98450 55566",
+                "rating": 5,
+                "category": "PRODUCT",
+                "message": "The customized corporate gift hampers exceeded all expectations!",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, 201)
+        fb_id = res.data["id"]
+
+        self.assertEqual(len(mail.outbox), 1)
+        alert = mail.outbox[0]
+        self.assertIn("mridaliving11@gmail.com", alert.to)
+        self.assertIn("Divya Menon", alert.body)
+        self.assertIn("5 / 5", alert.body)
+        self.assertIn("FB-", alert.subject)
+        self.assertTrue(
+            EmailNotificationLog.objects.filter(
+                notification_type="CUSTOMER_FEEDBACK",
+                dedupe_key=f"customer_feedback:{fb_id}",
+                status="SENT",
+            ).exists()
+        )
+
+        # 2. Public endpoint does NOT show private feedback
+        pub_before = self.client.get("/api/v1/feedback/public/")
+        self.assertEqual(pub_before.status_code, 200)
+        self.assertEqual(pub_before.data["summary"]["total_count"], 0)
+        self.assertEqual(pub_before.data["results"], [])
+
+        # 3. Admin publishes feedback via PATCH -> visible publicly WITHOUT phone number
+        self.client.force_authenticate(user=self.admin)
+        patch_res = self.client.patch(
+            f"/api/v1/admin/feedback/{fb_id}/",
+            {"is_public": True},
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertTrue(patch_res.data["is_public"])
+        self.assertTrue(
+            AdminActivityLog.objects.filter(
+                action="CUSTOMER_FEEDBACK_VISIBILITY_UPDATED",
+                entity_id=str(fb_id),
+            ).exists()
+        )
+
+        self.client.force_authenticate(user=None)
+        pub_after = self.client.get("/api/v1/feedback/public/")
+        self.assertEqual(pub_after.status_code, 200)
+        self.assertEqual(pub_after.data["summary"]["total_count"], 1)
+        self.assertEqual(pub_after.data["summary"]["average_rating"], 5.0)
+        self.assertEqual(len(pub_after.data["results"]), 1)
+        published_item = pub_after.data["results"][0]
+        self.assertEqual(published_item["customer_name"], "Divya Menon")
+        self.assertNotIn("phone", published_item)

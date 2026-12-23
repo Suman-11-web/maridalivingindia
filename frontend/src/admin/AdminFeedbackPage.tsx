@@ -4,6 +4,10 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
+  Globe,
+  Lock,
   MessageCircle,
   MessageSquare,
   Phone,
@@ -23,6 +27,7 @@ interface FeedbackItem {
   category: string
   category_label: string
   message: string
+  is_public: boolean
   created_at: string
 }
 
@@ -30,6 +35,7 @@ interface FeedbackResponse {
   summary: {
     total_count: number
     filtered_count: number
+    public_count?: number
     average_rating: number
     rating_breakdown: Record<string, number>
   }
@@ -66,6 +72,7 @@ export function AdminFeedbackPage() {
   const [selected, setSelected] = useState<FeedbackItem | null>(null)
   const [copied, setCopied] = useState(false)
   const [deletingId, setDeletingId] = useState<number | null>(null)
+  const [togglingId, setTogglingId] = useState<number | null>(null)
   const [notice, setNotice] = useState<{ text: string; type: 'ok' | 'err' } | null>(null)
 
   const feedbackPublicUrl = `${
@@ -93,6 +100,7 @@ export function AdminFeedbackPage() {
   const summary = data?.summary || {
     total_count: 0,
     filtered_count: 0,
+    public_count: 0,
     average_rating: 0,
     rating_breakdown: { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 },
   }
@@ -132,6 +140,30 @@ export function AdminFeedbackPage() {
     }
   }
 
+  const handleTogglePublic = async (item: FeedbackItem) => {
+    setTogglingId(item.id)
+    setNotice(null)
+    const nextPublic = !item.is_public
+    try {
+      const updated: FeedbackItem = await apiRequest(`/admin/feedback/${item.id}/`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_public: nextPublic }),
+      })
+      if (selected?.id === item.id) setSelected(updated)
+      setNotice({
+        text: nextPublic
+          ? `Published feedback from ${item.customer_name} to the website (phone number stays private).`
+          : `Hid feedback from ${item.customer_name} (now private to Admin only).`,
+        type: 'ok',
+      })
+      refetch()
+    } catch (err: any) {
+      setNotice({ text: err?.message || 'Could not update feedback visibility.', type: 'err' })
+    } finally {
+      setTogglingId(null)
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -139,7 +171,7 @@ export function AdminFeedbackPage() {
         <div>
           <h1 className="font-serif-luxury text-3xl text-[#252E17]">Customer Feedback</h1>
           <p className="text-xs text-[#6B645A] mt-0.5">
-            Review customer ratings and suggestions, filter by experience, and share your direct feedback link on WhatsApp.
+            All submitted feedback is private (Admin-only) by default. Publish selected reviews to show them on /feedback/ — customer phone numbers are never shown publicly.
           </p>
         </div>
       </div>
@@ -189,7 +221,9 @@ export function AdminFeedbackPage() {
         <div className="bg-white border border-[#EDE2D2] p-5">
           <p className="text-[10px] uppercase tracking-[0.2em] text-[#6B645A]">Total Feedback</p>
           <p className="font-serif-luxury text-4xl text-[#252E17] mt-1">{summary.total_count}</p>
-          <p className="text-[11px] text-[#929D79] mt-1">All recorded customer responses</p>
+          <p className="text-[11px] text-[#929D79] mt-1">
+            {summary.public_count ?? 0} published · {Math.max(0, summary.total_count - (summary.public_count ?? 0))} private
+          </p>
         </div>
         <div className="bg-white border border-[#EDE2D2] p-5">
           <p className="text-[10px] uppercase tracking-[0.2em] text-[#6B645A]">Average Rating</p>
@@ -307,6 +341,7 @@ export function AdminFeedbackPage() {
               <th className="p-3">Customer</th>
               <th className="p-3">Rating</th>
               <th className="p-3">Category</th>
+              <th className="p-3">Visibility</th>
               <th className="p-3">Feedback</th>
               <th className="p-3">Submitted</th>
               <th className="p-3 text-right">Actions</th>
@@ -344,12 +379,36 @@ export function AdminFeedbackPage() {
                     {item.category_label}
                   </span>
                 </td>
+                <td className="p-3 whitespace-nowrap">
+                  {item.is_public ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 border border-emerald-200 text-emerald-800">
+                      <Globe className="w-3 h-3" /> Public
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#F5F2EB] border border-[#DDD3C3] text-[#6B645A]">
+                      <Lock className="w-3 h-3" /> Private
+                    </span>
+                  )}
+                </td>
                 <td className="p-3 max-w-md">
                   <p className="text-[#252E17] line-clamp-2">{item.message}</p>
                 </td>
                 <td className="p-3 whitespace-nowrap text-[#6B645A]">{formatDate(item.created_at)}</td>
                 <td className="p-3 text-right whitespace-nowrap">
-                  <div className="inline-flex items-center gap-2">
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={togglingId === item.id}
+                      onClick={() => handleTogglePublic(item)}
+                      className={`px-2.5 py-1.5 text-[11px] uppercase tracking-wider border inline-flex items-center gap-1 disabled:opacity-50 transition ${
+                        item.is_public
+                          ? 'border-amber-300 text-amber-800 hover:bg-amber-50'
+                          : 'border-emerald-300 text-emerald-800 hover:bg-emerald-50'
+                      }`}
+                    >
+                      {item.is_public ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                      {item.is_public ? 'Hide' : 'Publish'}
+                    </button>
                     <button
                       type="button"
                       onClick={() => setSelected(item)}
@@ -373,21 +432,21 @@ export function AdminFeedbackPage() {
             ))}
             {isLoading && (
               <tr>
-                <td colSpan={6} className="p-8 text-center text-[#6B645A]">
+                <td colSpan={7} className="p-8 text-center text-[#6B645A]">
                   Loading customer feedback...
                 </td>
               </tr>
             )}
             {isError && (
               <tr>
-                <td colSpan={6} className="p-8 text-center text-red-700">
+                <td colSpan={7} className="p-8 text-center text-red-700">
                   Could not load customer feedback: {(error as any)?.message || 'Server error.'}
                 </td>
               </tr>
             )}
             {!isLoading && !isError && !rows.length && (
               <tr>
-                <td colSpan={6} className="p-10 text-center text-[#929D79]">
+                <td colSpan={7} className="p-10 text-center text-[#929D79]">
                   {summary.total_count === 0
                     ? 'No customer feedback submitted yet. Share the link above via WhatsApp to start collecting responses.'
                     : 'No feedback entries match your current filter.'}
@@ -434,7 +493,20 @@ export function AdminFeedbackPage() {
           <div className="bg-[#FAF6ED] border border-[#EDE2D2] p-4 text-sm text-[#252E17] leading-relaxed whitespace-pre-wrap">
             {selected.message}
           </div>
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              disabled={togglingId === selected.id}
+              onClick={() => handleTogglePublic(selected)}
+              className={`px-4 py-2 border text-xs uppercase tracking-wider inline-flex items-center gap-1.5 disabled:opacity-50 ${
+                selected.is_public
+                  ? 'border-amber-300 text-amber-800 hover:bg-amber-50'
+                  : 'border-emerald-300 text-emerald-800 hover:bg-emerald-50'
+              }`}
+            >
+              {selected.is_public ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {selected.is_public ? 'Hide from Website' : 'Publish to Website'}
+            </button>
             <button
               type="button"
               disabled={deletingId === selected.id}

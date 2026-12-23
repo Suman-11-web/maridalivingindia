@@ -532,8 +532,35 @@ class AdminCustomerFeedbackSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = CustomerFeedback
-        fields = ["id", "customer_name", "phone", "rating", "category", "category_label", "message", "created_at"]
+        fields = ["id", "customer_name", "phone", "rating", "category", "category_label", "message", "is_public", "created_at"]
+        read_only_fields = ["id", "customer_name", "phone", "rating", "category", "category_label", "message", "created_at"]
+
+
+class PublicApprovedFeedbackSerializer(serializers.ModelSerializer):
+    """Public read-only serializer for admin-approved feedback (never exposes phone numbers)."""
+    category_label = serializers.CharField(source="get_category_display", read_only=True)
+
+    class Meta:
+        model = CustomerFeedback
+        fields = ["id", "customer_name", "rating", "category", "category_label", "message", "created_at"]
         read_only_fields = fields
+
+
+class PublicCustomerFeedbackListView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        qs = CustomerFeedback.objects.filter(is_public=True)
+        agg = qs.aggregate(avg=Avg("rating"), total=Count("id"))
+        avg_rating = round(float(agg["avg"]), 2) if agg["avg"] is not None else 0.0
+        serialized = PublicApprovedFeedbackSerializer(qs[:30], many=True).data
+        return Response({
+            "summary": {
+                "total_count": agg["total"] or 0,
+                "average_rating": avg_rating,
+            },
+            "results": serialized,
+        })
 
 
 class PublicCustomerFeedbackCreateView(generics.CreateAPIView):
@@ -574,6 +601,10 @@ class PublicCustomerFeedbackCreateView(generics.CreateAPIView):
             )
 
         instance = serializer.save(submission_hash=sub_hash, ip_hash=ip_hash)
+        from apps.notifications.services import notify_customer_feedback
+
+        notify_customer_feedback(instance)
+
         return Response(
             {
                 "id": instance.id,
@@ -591,6 +622,7 @@ class PublicCustomerFeedbackCreateView(generics.CreateAPIView):
 class AdminCustomerFeedbackViewSet(
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
     mixins.DestroyModelMixin,
     viewsets.GenericViewSet,
 ):
@@ -618,6 +650,7 @@ class AdminCustomerFeedbackViewSet(
     def list(self, request, *args, **kwargs):
         all_qs = CustomerFeedback.objects.all()
         agg = all_qs.aggregate(avg=Avg("rating"), total=Count("id"))
+        public_count = all_qs.filter(is_public=True).count()
         rating_counts = {str(star): 0 for star in range(1, 6)}
         for row in all_qs.values("rating").annotate(c=Count("id")):
             rating_counts[str(row["rating"])] = row["c"]
@@ -629,12 +662,23 @@ class AdminCustomerFeedbackViewSet(
         return Response({
             "summary": {
                 "total_count": agg["total"] or 0,
+                "public_count": public_count,
                 "filtered_count": len(serialized),
                 "average_rating": avg_rating,
                 "rating_breakdown": rating_counts,
             },
             "results": serialized,
         })
+
+    def perform_update(self, serializer):
+        obj = serializer.save()
+        log_admin_action(
+            self.request,
+            "CUSTOMER_FEEDBACK_VISIBILITY_UPDATED",
+            "CustomerFeedback",
+            obj.id,
+            f"Set customer feedback #{obj.id} ({obj.customer_name}) visibility to {'Public' if obj.is_public else 'Private'}",
+        )
 
     def perform_destroy(self, instance):
         fid = instance.id

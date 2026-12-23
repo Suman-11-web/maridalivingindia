@@ -46,6 +46,7 @@ class EmailNotificationSettings(models.Model):
     notify_corporate_enquiries = models.BooleanField(default=True)
     notify_event_hospitality_enquiries = models.BooleanField(default=True)
     notify_contact_enquiries = models.BooleanField(default=True)
+    notify_customer_feedback = models.BooleanField(default=True)
 
     # Optional merchant order & inventory notifications (disabled by default)
     notify_merchant_new_order = models.BooleanField(default=False)
@@ -117,6 +118,7 @@ class EmailNotificationLog(models.Model):
         ("CORPORATE_ENQUIRY", "Corporate Bulk Enquiry"),
         ("EVENT_HOSPITALITY_ENQUIRY", "Event & Hospitality Enquiry"),
         ("CONTACT_ENQUIRY", "General Contact Enquiry"),
+        ("CUSTOMER_FEEDBACK", "Customer Feedback"),
         ("MERCHANT_NEW_ORDER", "Merchant · New Order"),
         ("MERCHANT_UTR_SUBMITTED", "Merchant · UTR Submitted"),
         ("MERCHANT_LOW_STOCK", "Merchant · Low Stock Alert"),
